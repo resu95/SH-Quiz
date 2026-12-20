@@ -1,1 +1,18 @@
-../core/target
+# Geheimnisse und lokale Einstellungen
+.dev.vars
+.env
+.env.*
+.claude/
+
+# Abhängigkeiten und Build-Ausgaben (werden mit `npm run core` neu erzeugt)
+node_modules/
+core/target/
+server/src/core.wasm
+server/public/qrcode.mjs
+server/.wrangler/
+
+# Betriebssystem und Editor
+.DS_Store
+*.log
+.idea/
+.vscode/
