@@ -1,4 +1,4 @@
-import { h, connect, bar, countdown, num } from "./ui.js";
+import { h, connect, bar, brand, countdown, num } from "./ui.js";
 import qrcode from "./qrcode.mjs";
 
 const root = document.getElementById("app");
@@ -7,6 +7,7 @@ let conn;
 let key;
 let waitTimer;
 let dirty = false; // ungespeicherte Änderungen im Editor
+let tab = "quiz"; // offener Reiter der Übersicht
 window.onbeforeunload = (e) => {
   if (dirty) e.preventDefault(); // nie einen Wert zurückgeben: jeder Rückgabewert löst die Rückfrage aus
 };
@@ -43,9 +44,18 @@ function download(name, text, type) {
   URL.revokeObjectURL(a.href);
 }
 
+// Unterseite der Verwaltung: eine weisse Karte auf der Bühne.
+const page = (...kids) => root.replaceChildren(h("div", { className: "panel" }, kids));
+
+// «Mehr»-Menü schliesst sich bei Klick daneben oder auf einen Eintrag.
+document.addEventListener("click", (e) => {
+  for (const d of document.querySelectorAll("details.menu[open]")) if (!d.contains(e.target) || e.target.closest(".menu > div")) d.open = false;
+});
+
 function login(error) {
   const pw = h("input", { type: "password", required: true, autocomplete: "current-password" });
   root.replaceChildren(
+    brand(),
     h(
       "form",
       {
@@ -55,7 +65,7 @@ function login(error) {
           await home();
         }),
       },
-      h("h1", {}, "Quiz-Leitung"),
+      h("h2", {}, "Leitung"),
       h("label", {}, "Passwort", pw),
       h("button", {}, "Anmelden"),
       error && h("p", { className: "error", role: "alert" }, error),
@@ -84,85 +94,119 @@ async function home() {
     hidden: true,
     onchange: act(async () => editor(crypto.randomUUID(), normalise(JSON.parse(await file.files[0].text())), true)),
   });
+  const tabBtn = (id, label) =>
+    h("button", { ariaCurrent: tab === id ? "page" : "false", onclick: act(() => ((tab = id), home())) }, label);
 
-  root.replaceChildren(
-    h("h1", {}, "Solheure Quiz"),
-    h("h2", {}, "Quizze"),
-    h(
-      "ul",
-      { className: "list" },
-      quizzes.map((q) =>
+  const sections = {
+    quiz: () => [
+      h("div", { className: "row" }, btn("Neues Quiz", () => editor(crypto.randomUUID(), { title: "", questions: [newQuestion()] }), ""), btn("Importieren", () => file.click()), file),
+      quizzes.length
+        ? h(
+            "ul",
+            { className: "cards" },
+            quizzes.map((q) =>
+              h(
+                "li",
+                { className: "card" },
+                h("h3", {}, q.title),
+                h("p", { className: "hint" }, q.count === 1 ? "1 Frage" : `${q.count} Fragen`),
+                h(
+                  "div",
+                  { className: "row" },
+                  btn("Spielen", () => play(q.id, false), ""),
+                  btn("Team-Runde", () => play(q.id, true), "quiet", { disabled: !team.length, title: team.length ? "" : "Zuerst im Reiter «Team» Mitglieder erfassen" }),
+                  h(
+                    "details",
+                    { className: "menu" },
+                    h("summary", { ariaLabel: `Mehr zu ${q.title}` }, "Mehr"),
+                    h(
+                      "div",
+                      {},
+                      btn("Bearbeiten", async () => editor(q.id, await api("quizzes/" + q.id))),
+                      btn("Duplizieren", async () => {
+                        const copy = await api("quizzes/" + q.id);
+                        editor(crypto.randomUUID(), { ...copy, title: `${copy.title} (Kopie)`.slice(0, 100) }, true);
+                      }),
+                      btn("Als Datei sichern", async () => download(`${q.title}.json`, JSON.stringify(await api("quizzes/" + q.id), null, 2), "application/json")),
+                      btn(
+                        "Löschen",
+                        async () => {
+                          if (!confirm(`«${q.title}» wirklich löschen?`)) return;
+                          await api("quizzes/" + q.id, { method: "DELETE" });
+                          await home();
+                        },
+                        "quiet danger",
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          )
+        : h("p", { className: "hint" }, "Noch kein Quiz. Leg mit «Neues Quiz» das erste an."),
+    ],
+    team: () => [
+      h(
+        "div",
+        { className: "panel" },
+        h("p", { className: "hint" }, "In einer Team-Runde melden sich Mitarbeitende mit ihrem persönlichen Code an. So gehören die Ergebnisse über alle Runden derselben Person."),
         h(
-          "li",
-          {},
-          h("span", {}, h("strong", {}, q.title), ` · ${q.count} Fragen`),
-          btn("Spielen", () => play(q.id, false), ""),
-          btn("Team-Runde", () => play(q.id, true), "", { disabled: !team.length, title: team.length ? "" : "Zuerst Teammitglieder erfassen" }),
-          btn("Bearbeiten", async () => editor(q.id, await api("quizzes/" + q.id))),
-          btn("Duplizieren", async () => {
-            const copy = await api("quizzes/" + q.id);
-            editor(crypto.randomUUID(), { ...copy, title: `${copy.title} (Kopie)`.slice(0, 100) }, true);
-          }),
-          btn("Export", async () => download(`${q.title}.json`, JSON.stringify(await api("quizzes/" + q.id), null, 2), "application/json")),
-          btn("Löschen", async () => {
-            if (!confirm(`«${q.title}» wirklich löschen?`)) return;
-            await api("quizzes/" + q.id, { method: "DELETE" });
-            await home();
-          }),
-        ),
-      ),
-    ),
-    h(
-      "div",
-      { className: "row" },
-      btn("Neues Quiz", () => editor(crypto.randomUUID(), { title: "", questions: [newQuestion()] }), ""),
-      btn("Importieren", () => file.click()),
-      file,
-    ),
-
-    h("h2", {}, "Team"),
-    h("p", { className: "hint" }, "In einer Team-Runde melden sich Mitarbeitende mit ihrem persönlichen Code an. So gehören die Ergebnisse über alle Runden derselben Person."),
-    h(
-      "ul",
-      { className: "list" },
-      team.map((m) =>
-        h(
-          "li",
-          {},
-          h("span", {}, h("strong", {}, m.name), " · Code ", h("code", {}, m.code)),
-          btn("Entfernen", () => confirm(`${m.name} aus dem Team entfernen?`) && saveTeam(team.filter((x) => x !== m))),
-        ),
-      ),
-    ),
-    h(
-      "form",
-      {
-        className: "row",
-        onsubmit: act(async (e) => {
-          e.preventDefault();
-          await saveTeam([...team, { name: member.value }]);
-        }),
-      },
-      member,
-      h("button", {}, "Hinzufügen"),
-      results.some((r) => r.team) && btn("Team-Auswertung", () => teamStats(results.filter((r) => r.team))),
-    ),
-
-    h("h2", {}, "Ergebnisse"),
-    results.length
-      ? h(
           "ul",
           { className: "list" },
-          results.map((r) =>
+          team.map((m) =>
             h(
               "li",
               {},
-              h("span", {}, `${when(r.date)} · `, h("strong", {}, r.title), ` · ${r.players} Spieler`, r.team && h("span", { className: "tag" }, "Team")),
-              btn("Ansehen", async () => result(r.id, await api("results/" + encodeURIComponent(r.id)))),
+              h("span", {}, h("strong", {}, m.name), " · Code ", h("code", {}, m.code)),
+              btn("Entfernen", () => confirm(`${m.name} aus dem Team entfernen?`) && saveTeam(team.filter((x) => x !== m)), "quiet small danger"),
             ),
           ),
-        )
-      : h("p", { className: "hint" }, "Noch keine gespielten Runden."),
+        ),
+        h(
+          "form",
+          {
+            className: "row",
+            onsubmit: act(async (e) => {
+              e.preventDefault();
+              await saveTeam([...team, { name: member.value }]);
+            }),
+          },
+          member,
+          h("button", {}, "Hinzufügen"),
+        ),
+        results.some((r) => r.team) && btn("Team-Auswertung", () => teamStats(results.filter((r) => r.team))),
+      ),
+    ],
+    results: () => [
+      h(
+        "div",
+        { className: "panel" },
+        results.length
+          ? h(
+              "ul",
+              { className: "list" },
+              results.map((r) =>
+                h(
+                  "li",
+                  {},
+                  h("span", {}, h("strong", {}, r.title), r.team && h("span", { className: "tag" }, "Team"), h("br"), h("span", { className: "hint" }, `${when(r.date)} · ${r.players} Spieler`)),
+                  btn("Ansehen", async () => result(r.id, await api("results/" + encodeURIComponent(r.id))), "quiet small"),
+                ),
+              ),
+            )
+          : h("p", { className: "hint" }, "Noch keine gespielten Runden."),
+      ),
+    ],
+  };
+
+  root.replaceChildren(
+    h(
+      "div",
+      { className: "top" },
+      brand(),
+      h("nav", { className: "tabs", ariaLabel: "Bereiche" }, tabBtn("quiz", "Quizze"), tabBtn("team", "Team"), tabBtn("results", "Ergebnisse")),
+    ),
+    ...sections[tab]().filter(Boolean),
   );
 }
 
@@ -178,7 +222,7 @@ function result(id, r) {
     [["Platz", "Name", "Punkte", ...cols.map((i) => `F${i + 1}`)], ...rows.map((p, i) => [i + 1, p.name, p.score, ...cols.map((c) => p.history[c] ?? 0)])]
       .map((row) => row.map(csvCell).join(";"))
       .join("\r\n");
-  root.replaceChildren(
+  page(
     h("h1", {}, r.title),
     h("p", { className: "hint" }, `${when(r.date)} · ${rows.length} Spieler${r.team ? " · Team-Runde" : ""}`),
     h(
@@ -216,11 +260,15 @@ function result(id, r) {
       { className: "row" },
       btn("Zurück", home, ""),
       btn("CSV-Export", () => download(`${r.title} ${r.date.slice(0, 10)}.csv`, csv(), "text/csv")),
-      btn("Runde löschen", async () => {
-        if (!confirm("Diese Runde endgültig löschen?")) return;
-        await api("results/" + encodeURIComponent(id), { method: "DELETE" });
-        await home();
-      }),
+      btn(
+        "Runde löschen",
+        async () => {
+          if (!confirm("Diese Runde endgültig löschen?")) return;
+          await api("results/" + encodeURIComponent(id), { method: "DELETE" });
+          await home();
+        },
+        "quiet danger",
+      ),
     ),
   );
 }
@@ -237,7 +285,7 @@ async function teamStats(list) {
     }
   }
   const rows = [...people.values()].sort((a, b) => a.rank / a.rounds - b.rank / b.rounds);
-  root.replaceChildren(
+  page(
     h("h1", {}, "Team-Auswertung"),
     h("p", { className: "hint" }, `Team-Runden: ${rounds.length}`),
     h(
@@ -411,7 +459,7 @@ function editor(id, quiz, changed = false) {
         btn("↑", change(() => qs.splice(i - 1, 2, q, qs[i - 1])), "quiet", { disabled: i === 0, ariaLabel: "Frage nach oben" }),
         btn("↓", change(() => qs.splice(i, 2, qs[i + 1], q)), "quiet", { disabled: i === qs.length - 1, ariaLabel: "Frage nach unten" }),
         btn("Duplizieren", change(() => qs.splice(i + 1, 0, structuredClone(q)))),
-        btn("Löschen", change(() => qs.splice(i, 1)), "quiet", { disabled: qs.length === 1 }),
+        btn("Löschen", change(() => qs.splice(i, 1)), "quiet danger", { disabled: qs.length === 1 }),
       ),
     );
   };
@@ -472,7 +520,7 @@ function show(v, pin) {
   if (waiting) waitTimer = setTimeout(() => show({ ...v, wait_ms: 0 }, pin), v.wait_ms);
   const q = v.question;
   const reveal = v.phase === "reveal";
-  const go = (type, label, disabled = false) => h("button", { id: "go", disabled, onclick: () => conn.send({ type }) }, label);
+  const go = (type, label, disabled = false) => h("button", { id: "go", className: "big", disabled, onclick: () => conn.send({ type }) }, label);
   const cancel = btn("Spiel abbrechen", () => confirm("Spiel für alle abbrechen? Es wird kein Ergebnis gespeichert.") && conn.send({ type: "end" }), "quiet small");
   let body;
   if (v.phase === "lobby") {
@@ -480,9 +528,9 @@ function show(v, pin) {
       h("h1", {}, v.title),
       h(
         "div",
-        { className: "join" },
+        { className: "join card" },
         qr(`${location.origin}/?pin=${pin}`),
-        h("div", {}, h("p", {}, "QR-Code scannen oder auf"), h("p", { className: "big" }, location.host), h("p", {}, "diesen Code eingeben:"), h("p", { className: "pin" }, pin)),
+        h("div", {}, h("p", {}, "Scannen oder auf"), h("p", {}, h("strong", {}, location.host)), h("p", {}, "diesen Code eingeben:"), h("p", { className: "pin" }, pin)),
       ),
       h(
         "ul",
@@ -492,27 +540,29 @@ function show(v, pin) {
         ),
       ),
       h("p", { className: "hint" }, v.players.length ? `${v.players.length} dabei. Name antippen, um jemanden zu entfernen.` : "Warte auf Mitspielende …"),
-      go("start", "Quiz starten", !v.players.length),
-      cancel,
+      h("div", { className: "actions" }, go("start", "Quiz starten", !v.players.length), cancel),
     ];
   } else if (v.phase === "end") {
-    const top = v.players.slice(0, 3);
     body = [
       h("h1", {}, "Rangliste"),
       h(
         "div",
         { className: "podium" },
-        top.map((p, i) => h("div", { className: `p${i + 1}` }, h("strong", {}, p.name), h("span", {}, num(p.score)), h("b", {}, i + 1))),
+        v.players.slice(0, 3).map((p, i) => h("div", { className: `p${i + 1}` }, h("strong", {}, p.name), h("span", {}, num(p.score)), h("b", {}, i + 1))),
       ),
-      v.players.length > 3 && ranking(v.players.slice(3), 3),
-      h("button", { id: "go", onclick: act(home) }, "Beenden"),
+      v.players.length > 3 && h("div", { className: "card narrow" }, ranking(v.players.slice(3), 3)),
+      h("div", { className: "actions" }, h("button", { id: "go", className: "big", onclick: act(home) }, "Beenden")),
     ];
   } else {
     body = [
-      h("p", { className: "hint" }, `Frage ${v.q + 1} von ${v.total}`),
+      h(
+        "div",
+        { className: "meta" },
+        h("span", { className: "pill" }, `Frage ${v.q + 1} von ${v.total}`),
+        !reveal && !waiting && h("span", { className: "pill", id: "answered" }, answered(v)),
+      ),
       !reveal && !waiting && bar(v),
-      h("h1", {}, q.text),
-      q.image && h("img", { src: q.image, alt: "" }),
+      h("div", { className: "qcard card" }, h("h1", {}, q.text), q.image && h("img", { src: q.image, alt: "" })),
       waiting
         ? countdown(v.wait_ms, "count huge")
         : q.type === "choice"
@@ -530,9 +580,8 @@ function show(v, pin) {
               ),
             )
           : h("p", { className: "big" }, reveal ? `Richtig: ${num(q.correct)} ${q.unit}` : `Schätzfrage${q.unit ? ` (${q.unit})` : ""}`),
-      reveal ? [h("h2", { className: "center" }, "Spitze"), ranking(v.players.slice(0, 5))] : !waiting && h("p", { id: "answered" }, answered(v)),
-      !waiting && go("next", !reveal ? "Auflösen" : v.q + 1 < v.total ? "Nächste Frage" : "Rangliste zeigen"),
-      cancel,
+      reveal && h("div", { className: "card narrow" }, h("h2", {}, "Spitze"), ranking(v.players.slice(0, 5))),
+      h("div", { className: "actions" }, !waiting && go("next", !reveal ? "Auflösen" : v.q + 1 < v.total ? "Nächste Frage" : "Rangliste zeigen"), cancel),
     ];
   }
   root.replaceChildren(...body.flat().filter(Boolean));

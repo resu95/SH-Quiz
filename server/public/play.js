@@ -1,4 +1,4 @@
-import { h, connect, bar, countdown, num } from "./ui.js";
+import { h, connect, bar, brand, countdown, num } from "./ui.js";
 
 const root = document.getElementById("app");
 const status = document.getElementById("status");
@@ -14,7 +14,9 @@ function form(error, team = false, pinValue) {
   conn = key = null;
   clearTimeout(waitTimer);
   sessionStorage.removeItem("quizGame");
+  delete document.body.dataset.mood;
   const pin = h("input", {
+    className: "pinput",
     inputMode: "numeric",
     pattern: "\\d{6}",
     maxLength: 6,
@@ -23,9 +25,10 @@ function form(error, team = false, pinValue) {
     value: pinValue ?? new URLSearchParams(location.search).get("pin") ?? "",
   });
   const who = team
-    ? h("input", { maxLength: 6, required: true, autocomplete: "off", autocapitalize: "characters", value: localStorage.quizCode ?? "" })
+    ? h("input", { className: "pinput", maxLength: 6, required: true, autocomplete: "off", autocapitalize: "characters", value: localStorage.quizCode ?? "" })
     : h("input", { maxLength: 20, required: true, autocomplete: "nickname" });
   root.replaceChildren(
+    brand(),
     h(
       "form",
       {
@@ -36,7 +39,6 @@ function form(error, team = false, pinValue) {
           team ? join(pin.value, "", value.toUpperCase()) : join(pin.value, value, localStorage.quizCode);
         },
       },
-      h("h1", {}, "Solheure Quiz"),
       h("label", {}, "Spielcode", pin),
       h("label", {}, team ? "Persönlicher Code" : "Dein Name", who),
       h("button", {}, "Mitspielen"),
@@ -78,11 +80,11 @@ function show(v) {
   let mood = "";
   let body;
   if (v.phase === "lobby") {
-    body = [h("h1", {}, "Du bist dabei!"), h("p", {}, "Gleich geht es los. Schau auf den grossen Bildschirm.")];
+    body = [h("h1", {}, "Du bist dabei!"), h("p", { className: "big" }, me.name), h("p", { className: "hint" }, "Gleich geht es los. Schau auf den grossen Bildschirm.")];
   } else if (waiting) {
-    body = [h("p", {}, `Frage ${v.q + 1} von ${v.total}`), h("h2", {}, q.text), countdown(v.wait_ms, "count huge")];
+    body = [h("p", { className: "hint" }, `Frage ${v.q + 1} von ${v.total}`), h("h2", {}, q.text), countdown(v.wait_ms, "count huge")];
   } else if (v.phase === "question" && me.answer != null) {
-    body = [h("h1", {}, "Antwort gesendet"), h("p", {}, "Warte auf die Auflösung …")];
+    body = [h("h1", {}, "Antwort gesendet"), h("p", { className: "hint" }, "Warte auf die Auflösung …")];
   } else if (v.phase === "question") {
     const guess = h("input", { type: "number", step: "any", required: true, inputMode: "decimal" });
     body = [
@@ -119,6 +121,7 @@ function show(v) {
             ? "Richtig!"
             : "Leider falsch";
     body = [
+      mood && h("div", { className: "badge pop" }, mood === "ok" ? "✓" : "✗"),
       h("h1", { className: "pop" }, title),
       q.type === "estimate" && me.answer != null && h("p", {}, `Du hast ${num(me.answer)} geschätzt.`),
       h("p", { className: "big" }, `+${num(me.points)} Punkte`),
@@ -136,9 +139,10 @@ function show(v) {
     ];
   }
   root.replaceChildren(
-    h("header", {}, h("span", {}, me.name), h("span", {}, `${num(me.score)} Punkte`)),
-    h("section", { className: mood }, body),
+    h("header", {}, h("span", { className: "pill" }, me.name), h("span", { className: "pill sun" }, `${num(me.score)} Punkte`)),
+    h("section", {}, body),
   );
+  document.body.dataset.mood = mood; // färbt bei der Auflösung den ganzen Bildschirm
   root.querySelector("section input")?.focus(); // Schätzfeld: gleich lostippen
 }
 
