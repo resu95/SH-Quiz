@@ -1,0 +1,15 @@
+{
+  "name": "solheure-quiz",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "core": "cd ../core && PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" cargo build --release --target wasm32-unknown-unknown && cp target/wasm32-unknown-unknown/release/quiz_core.wasm ../server/src/core.wasm && cp ../server/node_modules/qrcode-generator/dist/qrcode.mjs ../server/public/qrcode.mjs",
+    "test": "cd ../core && PATH=\"$(dirname \"$(rustup which cargo)\"):$PATH\" cargo test",
+    "dev": "npm run core && wrangler dev",
+    "deploy": "npm run core && wrangler deploy"
+  },
+  "devDependencies": {
+    "qrcode-generator": "^2.0.4",
+    "wrangler": "^4"
+  }
+}

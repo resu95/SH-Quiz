@@ -1,0 +1,134 @@
+// Spielt gegen den laufenden Dev-Server eine ganze Runde durch: node smoke.mjs
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const base = process.env.BASE ?? "http://localhost:8787";
+const pw = readFileSync(new URL(".dev.vars", import.meta.url), "utf8").match(/ADMIN_PASSWORD=(.*)/)[1];
+const api = (path, opts = {}, auth = pw) =>
+  fetch(`${base}/api/${path}`, { ...opts, headers: { Authorization: "Bearer " + auth } });
+
+// Ein Client, der immer die letzte Sicht (oder den letzten Fehler) kennt.
+function client(pin, hello) {
+  const ws = new WebSocket(`${base.replace(/^http/, "ws")}/ws/${pin}`);
+  const c = { view: null, error: null, send: (m) => ws.send(JSON.stringify(m)), close: () => ws.close() };
+  let wake = () => {};
+  ws.onopen = () => c.send({ type: "hello", ...hello });
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    m.view ? (c.view = m.view) : (c.error = m.error);
+    wake();
+  };
+  c.until = async (test) => {
+    const end = Date.now() + 8000;
+    while (!test(c)) {
+      assert(Date.now() < end, "Zeitüberschreitung: " + JSON.stringify(c.view ?? c.error));
+      await new Promise((r) => ((wake = r), setTimeout(r, 200)));
+    }
+  };
+  return c;
+}
+
+const json = async (path, opts) => (await api(path, opts)).json();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Wartet, bis Frage n offen ist: Phase erreicht und Vorlauf abgelaufen.
+const opened = async (c, n) => {
+  await c.until((c) => c.view?.phase === "question" && c.view.q === n);
+  await sleep(c.view.wait_ms + 50);
+};
+
+assert.equal((await api("quizzes", {}, "falsch")).status, 401);
+assert.equal((await fetch(`${base}/api/quizzes`)).status, 401);
+
+const quizId = crypto.randomUUID();
+const put = (quiz) => api("quizzes/" + quizId, { method: "PUT", body: JSON.stringify(quiz) });
+assert.equal((await put({ title: "Kaputt", questions: [] })).status, 400);
+const quiz = {
+  title: "Smoke",
+  questions: [
+    { type: "choice", text: "2+2?", seconds: 5, options: ["3", "4"], correct: 1 },
+    { type: "estimate", text: "Wie viele?", seconds: 5, correct: 100, unit: "Stk." },
+  ],
+};
+assert.equal((await put(quiz)).status, 200);
+assert((await (await api("quizzes")).json()).some((q) => q.id === quizId && q.count === 2));
+
+const { pin, hostToken } = await (await api("games", { method: "POST", body: JSON.stringify({ quizId }) })).json();
+
+const ghost = client("000000" === pin ? "000001" : "000000", { id: crypto.randomUUID(), name: "X" });
+await ghost.until((c) => c.error);
+const intruder = client(pin, { host: "geraten" });
+await intruder.until((c) => c.error);
+
+const host = client(pin, { host: hostToken });
+const anna = client(pin, { id: crypto.randomUUID(), name: "Anna" });
+const ben = client(pin, { id: crypto.randomUUID(), name: "Ben" });
+await host.until((c) => c.view?.players.length === 2);
+const twin = client(pin, { id: crypto.randomUUID(), name: "anna" });
+await twin.until((c) => c.error?.includes("vergeben"));
+const carl = client(pin, { id: crypto.randomUUID(), name: "Carl" });
+await host.until((c) => c.view.players.length === 3);
+anna.send({ type: "kick", name: "Ben" }); // nur die Leitung darf entfernen
+host.send({ type: "kick", name: "Carl" });
+await host.until((c) => c.view.players.length === 2);
+await carl.until((c) => c.view && !c.view.me);
+assert.deepEqual(host.view.players.map((p) => p.name), ["Anna", "Ben"]);
+
+anna.send({ type: "start" }); // Spieler dürfen nicht starten
+host.send({ type: "start" });
+await ben.until((c) => c.view?.phase === "question");
+ben.send({ type: "answer", value: 1 });
+await ben.until((c) => c.error?.includes("noch nicht offen")); // im Vorlauf gesperrt
+await opened(anna, 0);
+assert.equal(anna.view.question.correct, undefined);
+anna.send({ type: "answer", value: 1 });
+ben.send({ type: "answer", value: 0 });
+await host.until((c) => c.view.phase === "reveal"); // alle haben geantwortet
+assert.deepEqual(host.view.question.counts, [1, 1]);
+await anna.until((c) => c.view.me.points > 900);
+await ben.until((c) => c.view.me.points === 0);
+
+host.send({ type: "next" });
+await opened(anna, 1);
+anna.send({ type: "answer", value: 90 });
+await host.until((c) => c.view.phase === "reveal" && c.view.q === 1); // Ben schweigt: der Alarm löst nach 5 s auf
+assert.equal(host.view.question.correct, 100);
+
+host.send({ type: "next" });
+await host.until((c) => c.view.phase === "end");
+assert.deepEqual(host.view.players.map((p) => p.name), ["Anna", "Ben"]);
+
+const results = await (await api("results")).json();
+const mine = results.find((r) => r.id.endsWith(pin));
+assert(mine, "Ergebnis gespeichert");
+const saved = await (await api("results/" + encodeURIComponent(mine.id))).json();
+assert.equal(saved.players[0].history.length, 2);
+assert(!JSON.stringify(saved).includes("id"), "keine Spieler-IDs im Ergebnis");
+
+assert.deepEqual(saved.questions, ["2+2?", "Wie viele?"]);
+assert.equal((await api("results/" + encodeURIComponent(mine.id), { method: "DELETE" })).status, 200);
+assert(!(await json("results")).some((r) => r.id === mine.id), "Runde gelöscht");
+
+// Team-Runde: nur mit persönlichem Code, der Name kommt aus der Teamliste.
+const before = await json("team");
+const team = await json("team", { method: "PUT", body: JSON.stringify([...before, { name: "Smoke-Dora" }]) });
+const dora = team.find((m) => m.name === "Smoke-Dora");
+assert.match(dora.code, /^[A-Z2-9]{6}$/);
+const tg = await json("games", { method: "POST", body: JSON.stringify({ quizId, team: true }) });
+const guest = client(tg.pin, { id: crypto.randomUUID(), name: "Gast" });
+await guest.until((c) => c.error?.includes("Team-Runde"));
+const proto = client(tg.pin, { id: crypto.randomUUID(), name: "x", code: "constructor" });
+await proto.until((c) => c.error?.includes("Team-Runde"));
+const member = client(tg.pin, { id: crypto.randomUUID(), name: "egal", code: dora.code.toLowerCase() });
+await member.until((c) => c.view?.me?.name === "Smoke-Dora");
+// Abbruch: alle fliegen raus, der Raum ist weg, kein Ergebnis.
+const thost = client(tg.pin, { host: tg.hostToken });
+await thost.until((c) => c.view);
+thost.send({ type: "end" });
+await member.until((c) => c.error?.includes("abgebrochen"));
+const late = client(tg.pin, { id: crypto.randomUUID(), name: "Spät" });
+await late.until((c) => c.error?.includes("Kein Spiel"));
+await api("team", { method: "PUT", body: JSON.stringify(before) });
+
+await api("quizzes/" + quizId, { method: "DELETE" });
+for (const c of [ghost, intruder, host, anna, ben, twin, carl, guest, proto, member, thost, late]) c.close();
+console.log("ok: Runde, Entfernen, Team-Runde und Abbruch durchgespielt");

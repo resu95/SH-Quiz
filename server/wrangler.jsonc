@@ -1,0 +1,10 @@
+{
+  "name": "solheure-quiz",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" },
+  // Ohne id: wrangler legt den Namespace beim ersten Deploy selbst an.
+  "kv_namespaces": [{ "binding": "KV" }],
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

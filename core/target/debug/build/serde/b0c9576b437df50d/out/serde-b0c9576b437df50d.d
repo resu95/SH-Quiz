@@ -1,0 +1,14 @@
+/Users/artifex/Developer/solheure-quiz/core/target/debug/build/serde/b0c9576b437df50d/out/serde-b0c9576b437df50d.d: /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs /Users/artifex/Developer/solheure-quiz/core/target/debug/build/serde/af53e9e26a8b3695/out/private.rs
+
+/Users/artifex/Developer/solheure-quiz/core/target/debug/build/serde/b0c9576b437df50d/out/libserde-b0c9576b437df50d.rlib: /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs /Users/artifex/Developer/solheure-quiz/core/target/debug/build/serde/af53e9e26a8b3695/out/private.rs
+
+/Users/artifex/Developer/solheure-quiz/core/target/debug/build/serde/b0c9576b437df50d/out/libserde-b0c9576b437df50d.rmeta: /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs /Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs /Users/artifex/Developer/solheure-quiz/core/target/debug/build/serde/af53e9e26a8b3695/out/private.rs
+
+/Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/lib.rs:
+/Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/integer128.rs:
+/Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/mod.rs:
+/Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/de.rs:
+/Users/artifex/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/serde-1.0.230/src/private/ser.rs:
+/Users/artifex/Developer/solheure-quiz/core/target/debug/build/serde/af53e9e26a8b3695/out/private.rs:
+
+# env-dep:OUT_DIR=/Users/artifex/Developer/solheure-quiz/core/target/debug/build/serde/af53e9e26a8b3695/out
