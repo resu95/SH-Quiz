@@ -1,4 +1,4 @@
-import { h, connect, bar, brand, countdown, num } from "./ui.js";
+import { h, connect, bar, brand, countdown, kindLabel, num } from "./ui.js";
 
 const root = document.getElementById("app");
 const status = document.getElementById("status");
@@ -83,11 +83,18 @@ function show(v) {
   if (v.phase === "lobby") {
     body = [h("h1", {}, "Du bist dabei!"), h("p", { className: "big" }, me.name), h("p", { className: "hint" }, "Gleich geht es los. Schau auf den grossen Bildschirm.")];
   } else if (waiting) {
-    body = [h("p", { className: "hint" }, `Frage ${v.q + 1} von ${v.total}`), h("h2", {}, q.text), countdown(v.wait_ms, "count huge")];
+    body = [h("p", { className: "hint" }, `Frage ${v.q + 1} von ${v.total}`), h("p", {}, h("span", { className: "pill sun" }, kindLabel(q))), h("h2", {}, q.text), countdown(v.wait_ms, "count huge")];
   } else if (v.phase === "question" && me.answer != null) {
     body = [h("h1", {}, "Antwort gesendet"), h("p", { className: "hint" }, "Warte auf die Auflösung …")];
   } else if (v.phase === "question") {
-    const guess = h("input", { type: "number", step: "any", required: true, inputMode: "decimal" });
+    // Mit Bereich ein Schieber, sonst freie Zahl. Ganzzahlige Bereiche rasten auf ganzen Zahlen ein.
+    const slider = q.min != null;
+    const whole = slider && Number.isInteger(q.min) && Number.isInteger(q.max) && q.max - q.min >= 20;
+    const guess = slider
+      ? h("input", { type: "range", min: q.min, max: q.max, step: whole ? 1 : (q.max - q.min) / 100, oninput: () => (shown.textContent = `${num(guess.valueAsNumber)} ${q.unit}`) })
+      : h("input", { type: "number", step: "any", required: true, inputMode: "decimal" });
+    if (slider) guess.value = (q.min + q.max) / 2; // sonst bleibt der Regler auf dem Browser-Standard 50 stehen
+    const shown = h("output", { className: "guess" }, slider ? `${num(guess.valueAsNumber)} ${q.unit}` : "");
     body = [
       bar(v),
       h("h2", {}, q.text),
@@ -106,7 +113,9 @@ function show(v) {
                 send(guess.valueAsNumber);
               },
             },
+            slider && shown,
             h("label", {}, q.unit ? `Deine Schätzung (${q.unit})` : "Deine Schätzung", guess),
+            slider && h("p", { className: "ends" }, h("span", {}, num(q.min)), h("span", {}, num(q.max))),
             h("button", {}, "Senden"),
           ),
     ];

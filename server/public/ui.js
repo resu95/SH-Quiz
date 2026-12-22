@@ -38,6 +38,9 @@ export function countdown(ms, className = "count") {
   return el;
 }
 
+// Art der Frage in Worten, für die Ankündigung vor der Frage.
+export const kindLabel = (q) => (q.type === "estimate" ? "Schätzfrage" : q.options.join() === "Wahr,Falsch" ? "Wahr oder falsch" : "Multiple Choice");
+
 // Zeitbalken mit Sekunden, der von der Restzeit des Servers bis null läuft.
 export function bar(view) {
   const fill = h("div");

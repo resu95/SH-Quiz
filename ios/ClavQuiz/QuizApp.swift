@@ -97,15 +97,13 @@ struct StartScreen: View {
                 field("Dein Name") {
                     TextField("Name", text: $name)
                         .textContentType(.nickname)
+                        .submitLabel(.go)
+                        .onSubmit { if canJoin { join() } }
                         .onChange(of: name) { _, new in name = String(new.prefix(20)) }
                 }
             }
-            Button("Mitspielen") {
-                message = nil
-                // Ein gemerkter Team-Code geht immer mit, wie im Web.
-                start(OnlineSession(pin: pin, name: name.trimmingCharacters(in: .whitespaces), code: teamCode))
-            }
-            .buttonStyle(ChunkyButton())
+            Button("Mitspielen", action: join)
+                .buttonStyle(ChunkyButton())
             .disabled(!canJoin)
             .opacity(canJoin ? 1 : 0.5)
             if let message {
@@ -118,6 +116,12 @@ struct StartScreen: View {
         .background(.white, in: RoundedRectangle(cornerRadius: 18))
         .foregroundStyle(Color.navy)
         .environment(\.colorScheme, .light)
+    }
+
+    private func join() {
+        message = nil
+        // Ein gemerkter Team-Code geht immer mit, wie im Web.
+        start(OnlineSession(pin: pin, name: name.trimmingCharacters(in: .whitespaces), code: teamCode))
     }
 
     private func field(_ label: String, @ViewBuilder content: () -> some View) -> some View {

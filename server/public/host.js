@@ -1,4 +1,4 @@
-import { h, connect, bar, brand, countdown, num } from "./ui.js";
+import { h, connect, bar, brand, countdown, kindLabel, num } from "./ui.js";
 import qrcode from "./qrcode.mjs";
 
 const root = document.getElementById("app");
@@ -390,7 +390,7 @@ function editor(id, quiz, changed = false) {
       {
         onchange: change(() => {
           const t = kind.value;
-          delete q.options, delete q.correct, delete q.unit;
+          delete q.options, delete q.correct, delete q.unit, delete q.min, delete q.max;
           q.type = t === "estimate" ? "estimate" : "choice";
           if (t === "estimate") Object.assign(q, { correct: 0, unit: "" });
           else Object.assign(q, { options: t === "tf" ? ["Wahr", "Falsch"] : ["", "", "", ""], correct: 0 });
@@ -409,6 +409,10 @@ function editor(id, quiz, changed = false) {
             { className: "row" },
             h("label", {}, "Richtiger Wert", h("input", { type: "number", step: "any", required: true, value: q.correct, oninput: (e) => (q.correct = e.target.valueAsNumber) })),
             h("label", {}, "Einheit (optional)", h("input", { value: q.unit ?? "", maxLength: 20, oninput: (e) => (q.unit = e.target.value) })),
+            // Leeres Feld heisst «kein Schieber»: das Feld muss dann ganz aus der Frage verschwinden.
+            ...[["min", "Schieber von (optional)"], ["max", "Schieber bis (optional)"]].map(([k, label]) =>
+              h("label", {}, label, h("input", { type: "number", step: "any", value: q[k] ?? "", oninput: (e) => (e.target.value === "" ? delete q[k] : (q[k] = e.target.valueAsNumber)) })),
+            ),
           )
         : h(
             "fieldset",
@@ -568,6 +572,7 @@ function show(v, pin) {
         "div",
         { className: "meta" },
         h("span", { className: "pill" }, `Frage ${v.q + 1} von ${v.total}`),
+        waiting && h("span", { className: "pill sun" }, kindLabel(q)),
         !reveal && !waiting && h("span", { className: "pill", id: "answered" }, answered(v)),
       ),
       !reveal && !waiting && bar(v),
@@ -588,7 +593,7 @@ function show(v, pin) {
                 ),
               ),
             )
-          : h("p", { className: "big" }, reveal ? `Richtig: ${num(q.correct)} ${q.unit}` : `Schätzfrage${q.unit ? ` (${q.unit})` : ""}`),
+          : h("p", { className: "big" }, reveal ? `Richtig: ${num(q.correct)} ${q.unit}` : `Schätzfrage${q.unit ? ` (${q.unit})` : ""}${q.min != null ? `: zwischen ${num(q.min)} und ${num(q.max)}` : ""}`),
       reveal && h("div", { className: "card narrow" }, h("h2", {}, "Spitze"), ranking(v.players.slice(0, 5))),
       h("div", { className: "actions" }, !waiting && go("next", !reveal ? "Auflösen" : v.q + 1 < v.total ? "Nächste Frage" : "Rangliste zeigen"), cancel),
     ];

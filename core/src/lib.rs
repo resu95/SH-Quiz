@@ -35,6 +35,11 @@ pub enum Kind {
         correct: f64,
         #[serde(default)]
         unit: String,
+        /// Optionaler Bereich: sind beide gesetzt, schätzen die Spielenden mit einem Schieber.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max: Option<f64>,
     },
 }
 
@@ -119,9 +124,18 @@ impl Quiz {
                         return Err(format!("Frage {n}: richtige Antwort fehlt"));
                     }
                 }
-                Kind::Estimate { correct, unit } => {
+                Kind::Estimate { correct, unit, min, max } => {
                     if !correct.is_finite() || unit.chars().count() > 20 {
                         return Err(format!("Frage {n}: Schätzwert ungültig"));
+                    }
+                    let range_ok = match (min, max) {
+                        (None, None) => true,
+                        // Der Vergleich ist bei NaN falsch, unendliche Grenzen fängt is_finite ab.
+                        (Some(lo), Some(hi)) => lo.is_finite() && hi.is_finite() && lo < hi && lo <= correct && correct <= hi,
+                        _ => false,
+                    };
+                    if !range_ok {
+                        return Err(format!("Frage {n}: Schieber-Bereich ungültig (von < bis, richtiger Wert dazwischen)"));
                     }
                 }
             }
@@ -299,9 +313,13 @@ impl Game {
                         qv["counts"] = json!(counts);
                     }
                 }
-                Kind::Estimate { correct, unit } => {
+                Kind::Estimate { correct, unit, min, max } => {
                     qv["type"] = json!("estimate");
                     qv["unit"] = json!(unit);
+                    if let (Some(lo), Some(hi)) = (min, max) {
+                        qv["min"] = json!(lo);
+                        qv["max"] = json!(hi);
+                    }
                     if self.phase == Phase::Reveal {
                         qv["correct"] = json!(correct);
                     }
@@ -492,7 +510,7 @@ mod tests {
         let c = Kind::Choice { options: vec!["a".into(), "b".into()], correct: 0 };
         assert_eq!(points(&c, 0.0, 10_000, 10_000), 500);
         assert_eq!(points(&c, 1.0, 0, 10_000), 0);
-        let e = |correct| Kind::Estimate { correct, unit: String::new() };
+        let e = |correct| Kind::Estimate { correct, unit: String::new(), min: None, max: None };
         assert_eq!(points(&e(200.0), 200.0, 0, 1), 1000);
         assert_eq!(points(&e(200.0), 900.0, 0, 1), 0);
         assert_eq!(points(&e(-10.0), -9.0, 0, 1), 900);
@@ -534,6 +552,21 @@ mod tests {
         q.questions[0].seconds = 0;
         assert!(q.validate().is_err());
         assert!(Game::new(Quiz { title: "x".into(), questions: vec![], practice: false }).is_err());
+        let range = |min, max| {
+            let mut q = quiz();
+            q.questions[1].kind = Kind::Estimate { correct: 200.0, unit: String::new(), min, max };
+            q
+        };
+        assert!(range(Some(0.0), Some(500.0)).validate().is_ok());
+        assert!(range(Some(0.0), None).validate().is_err());
+        assert!(range(Some(300.0), Some(500.0)).validate().is_err());
+        assert!(range(Some(500.0), Some(0.0)).validate().is_err());
+        assert!(range(Some(0.0), Some(f64::INFINITY)).validate().is_err());
+        let mut g = Game::new(range(Some(0.0), Some(500.0))).unwrap();
+        g.q = 1;
+        g.phase = Phase::Question;
+        assert_eq!(g.view(None, 0)["question"]["max"], 500.0);
+        assert!(g.view(None, 0)["question"].get("correct").is_none());
 
         assert!(call("kaputt").contains("\"err\""));
         let new: Value = serde_json::from_str(&call(&json!({"op": "new", "quiz": quiz()}).to_string())).unwrap();

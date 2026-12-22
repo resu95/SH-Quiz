@@ -4,15 +4,17 @@ struct GameScreen: View {
     let session: Session
     let leave: () -> Void
 
-    @State private var guess = ""
+    /// Szene, deren Vorlauf abgelaufen ist; so bleibt eine neue Frage zu, bis ihr eigener Countdown durch ist.
+    @State private var openedScene: String?
     @State private var confirmLeave = false
 
     var body: some View {
         let view = session.view
+        let scene = view.map { "\($0.phase.rawValue)-\($0.q)" }
         VStack(spacing: 16) {
             header(view)
             if let view {
-                content(view)
+                content(view, isOpen: openedScene == scene)
             } else {
                 Spacer()
                 ProgressView().tint(.white)
@@ -31,7 +33,21 @@ struct GameScreen: View {
         .multilineTextAlignment(.center)
         .background(mood(view).ignoresSafeArea())
         .animation(.easeOut(duration: 0.3), value: view?.phase)
-        .onChange(of: view?.q) { guess = "" }
+        .animation(.easeOut(duration: 0.25), value: openedScene)
+        .task(id: scene) {
+            let wait = session.opensAt.timeIntervalSinceNow
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            if !Task.isCancelled { openedScene = scene }
+        }
+        // Auflösung spürbar machen: Treffer, Fehler oder neutral.
+        .sensoryFeedback(trigger: view?.phase) { _, phase in
+            guard phase == .reveal, let view = session.view else { return nil }
+            switch hit(view) {
+            case true?: return .success
+            case false?: return .error
+            case nil: return .impact
+            }
+        }
         .confirmationDialog("Spiel wirklich verlassen?", isPresented: $confirmLeave, titleVisibility: .visible) {
             Button("Verlassen", role: .destructive, action: leave)
         }
@@ -43,6 +59,8 @@ struct GameScreen: View {
                 Pill(text: session.isPractice ? "Üben" : me.name)
                 Spacer()
                 Pill(text: "\(formatted(me.score)) Punkte", sun: true)
+                    .contentTransition(.numericText())
+                    .animation(.snappy, value: me.score)
             } else {
                 Spacer()
             }
@@ -52,7 +70,7 @@ struct GameScreen: View {
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(.subheadline, weight: .heavy))
-                    .padding(9)
+                    .frame(minWidth: 44, minHeight: 44)
                     .background(.white.opacity(0.14), in: Circle())
             }
             .accessibilityLabel("Spiel verlassen")
@@ -74,7 +92,7 @@ struct GameScreen: View {
     }
 
     @ViewBuilder
-    private func content(_ view: GameView) -> some View {
+    private func content(_ view: GameView, isOpen: Bool) -> some View {
         switch view.phase {
         case .lobby:
             Spacer()
@@ -85,21 +103,19 @@ struct GameScreen: View {
             Spacer()
         case .question:
             if let question = view.question {
-                // Die Uhr läuft auf dem Gerät weiter; der Server schickt nur Start und Dauer.
-                TimelineView(.periodic(from: .now, by: 0.2)) { context in
-                    VStack(spacing: 16) {
-                        if context.date < session.opensAt {
-                            waiting(view, question, seconds: session.opensAt.timeIntervalSince(context.date))
-                        } else if view.me?.answer != nil {
-                            Spacer()
-                            title("Antwort gesendet")
-                            Text(session.isPractice ? "Einen Moment …" : "Warte auf die Auflösung …").foregroundStyle(Color.soft)
-                            Spacer()
-                            Spacer()
-                        } else {
-                            open(question, left: session.deadline.timeIntervalSince(context.date))
-                        }
-                    }
+                if !isOpen {
+                    Lead(question: question, number: view.q + 1, total: view.total, opensAt: session.opensAt)
+                } else if let answer = view.me?.answer {
+                    Spacer()
+                    title("Antwort gesendet")
+                    Text(question.answerText(answer)).font(.system(.title2, design: .rounded, weight: .heavy))
+                    Text(session.isPractice ? "Einen Moment …" : "Warte auf die Auflösung …").foregroundStyle(Color.soft)
+                    Spacer()
+                    Spacer()
+                } else {
+                    // Eigene Ansicht pro Frage: ihr Eingabezustand beginnt mit jeder Frage neu.
+                    OpenQuestion(question: question, deadline: session.deadline, answer: session.answer)
+                        .id(view.q)
                 }
             }
         case .reveal:
@@ -123,76 +139,6 @@ struct GameScreen: View {
     }
 
     @ViewBuilder
-    private func waiting(_ view: GameView, _ question: GameView.Question, seconds: TimeInterval) -> some View {
-        Text("Frage \(view.q + 1) von \(view.total)").foregroundStyle(Color.soft)
-        Text(question.text).font(.system(.title2, design: .rounded, weight: .heavy))
-        Text("\(max(1, Int(seconds.rounded(.up))))")
-            .font(.system(size: 130, weight: .heavy, design: .rounded).monospacedDigit())
-            .foregroundStyle(Color.sun)
-            .contentTransition(.numericText())
-        Spacer()
-    }
-
-    @ViewBuilder
-    private func open(_ question: GameView.Question, left: TimeInterval) -> some View {
-        HStack(spacing: 12) {
-            ProgressView(value: min(1, max(0, left / Double(question.seconds))))
-                .tint(Color.sun)
-                .scaleEffect(y: 2.5)
-            Text("\(max(0, Int(left.rounded(.up))))")
-                .font(.system(.headline, design: .rounded, weight: .heavy).monospacedDigit())
-                .foregroundStyle(Color.navy)
-                .frame(minWidth: 44, minHeight: 44)
-                .background(Color.sun, in: Circle())
-                .accessibilityLabel("Noch \(max(0, Int(left.rounded(.up)))) Sekunden")
-        }
-        Text(question.text).font(.system(.title3, design: .rounded, weight: .heavy))
-        if let image = question.image {
-            AsyncImage(url: URL(string: image, relativeTo: Server.base)) { loaded in
-                loaded.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 12))
-            } placeholder: {
-                Color.clear
-            }
-            .frame(maxHeight: 180)
-        }
-        if let options = question.options {
-            ForEach(Array(options.enumerated()), id: \.offset) { index, option in
-                Button {
-                    session.answer(Double(index))
-                } label: {
-                    HStack(spacing: 12) {
-                        Text(Tile.letters[index % 4])
-                            .foregroundStyle(Tile.edges[index % 4])
-                            .frame(width: 38, height: 38)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 10))
-                        Text(option).multilineTextAlignment(.leading)
-                        Spacer(minLength: 0)
-                    }
-                }
-                .buttonStyle(ChunkyButton(face: Tile.faces[index % 4], edge: Tile.edges[index % 4], text: .white, tall: true))
-                .accessibilityLabel("\(Tile.letters[index % 4]): \(option)")
-            }
-        } else {
-            let value = Double(guess.replacingOccurrences(of: ",", with: "."))
-            TextField(question.unit.flatMap { $0.isEmpty ? nil : "Schätzung in \($0)" } ?? "Deine Schätzung", text: $guess)
-                .keyboardType(.decimalPad)
-                .font(.system(size: 30, weight: .heavy, design: .rounded))
-                .multilineTextAlignment(.center)
-                .padding(12)
-                .foregroundStyle(Color.navy)
-                .background(.white, in: RoundedRectangle(cornerRadius: 14))
-                .environment(\.colorScheme, .light)
-            Button("Senden") {
-                if let value { session.answer(value) }
-            }
-            .buttonStyle(ChunkyButton())
-            .disabled(value == nil)
-            .opacity(value == nil ? 0.5 : 1)
-            Spacer()
-        }
-    }
-
-    @ViewBuilder
     private func reveal(_ view: GameView) -> some View {
         if let me = view.me, let question = view.question {
             let hit = hit(view)
@@ -211,12 +157,12 @@ struct GameScreen: View {
             } else if question.type == "choice" {
                 title(hit == true ? "Richtig!" : "Leider falsch")
             } else {
-                title("Richtig: \(formatted(correct)) \(question.unit ?? "")")
+                title("Richtig: \(question.answerText(correct))")
                 Text("Du hast \(formatted(me.answer ?? 0)) geschätzt.")
             }
             // Wer falsch lag oder nichts gesagt hat, sieht die richtige Antwort.
-            if question.type == "choice", hit != true, let options = question.options, options.indices.contains(Int(correct)) {
-                Text("Richtig wäre: \(options[Int(correct)])").font(.system(.title3, design: .rounded, weight: .bold))
+            if hit != true, question.type == "choice" || me.answer == nil {
+                Text("Richtig wäre: \(question.answerText(correct))").font(.system(.title3, design: .rounded, weight: .bold))
             }
             Text("+\(formatted(me.points ?? 0)) Punkte").font(.system(.title, design: .rounded, weight: .heavy))
             if me.streak >= 2 {
@@ -226,7 +172,8 @@ struct GameScreen: View {
                 Text("Platz \(me.rank) von \(view.players.count)")
                 if let moved = me.moved, moved != 0 {
                     let places = abs(moved) == 1 ? "1 Platz" : "\(abs(moved)) Plätze"
-                    Text(moved > 0 ? "▲ \(places) gutgemacht" : "▼ \(places) verloren").fontWeight(.heavy)
+                    Label(moved > 0 ? "\(places) gutgemacht" : "\(places) verloren", systemImage: moved > 0 ? "arrow.up" : "arrow.down")
+                        .fontWeight(.heavy)
                 }
             }
             Spacer()
@@ -236,5 +183,211 @@ struct GameScreen: View {
                     .buttonStyle(ChunkyButton())
             }
         }
+    }
+}
+
+/// Vorlauf: sagt an, welche Art Frage kommt, und zählt herunter.
+private struct Lead: View {
+    let question: GameView.Question
+    let number: Int
+    let total: Int
+    let opensAt: Date
+
+    var body: some View {
+        Text("Frage \(number) von \(total)").foregroundStyle(Color.soft)
+        Label(question.kindLabel, systemImage: question.kindSymbol)
+            .font(.system(.headline, design: .rounded, weight: .heavy))
+            .padding(.vertical, 8)
+            .padding(.horizontal, 16)
+            .foregroundStyle(Color.navy)
+            .background(Color.sun, in: Capsule())
+        Text(question.text)
+            .font(.system(.title2, design: .rounded, weight: .heavy))
+            .minimumScaleFactor(0.7)
+        // Nur die Zahl hängt an der Uhr, der Rest des Bildschirms wird nicht mitgezeichnet.
+        TimelineView(.periodic(from: .now, by: 0.2)) { context in
+            let seconds = max(1, Int(opensAt.timeIntervalSince(context.date).rounded(.up)))
+            Text("\(seconds)")
+                .font(.system(size: 130, weight: .heavy, design: .rounded).monospacedDigit())
+                .foregroundStyle(Color.sun)
+                .contentTransition(.numericText(countsDown: true))
+                .animation(.snappy, value: seconds)
+                .accessibilityLabel("Start in \(seconds) Sekunden")
+        }
+        Spacer()
+    }
+}
+
+/// Zeitbalken mit Restsekunden. Die Uhr läuft auf dem Gerät; der Server schickt nur Start und Dauer.
+private struct TimerBar: View {
+    let deadline: Date
+    let seconds: Int
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.2)) { context in
+            let left = max(0, deadline.timeIntervalSince(context.date))
+            let whole = Int(left.rounded(.up))
+            HStack(spacing: 12) {
+                ProgressView(value: min(1, left / Double(seconds)))
+                    .tint(left <= 5 ? Color(hex: 0xff6b7d) : Color.sun)
+                    .scaleEffect(y: 2.5)
+                    .animation(.linear(duration: 0.2), value: left)
+                    .accessibilityHidden(true)
+                Text("\(whole)")
+                    .font(.system(.headline, design: .rounded, weight: .heavy).monospacedDigit())
+                    .foregroundStyle(Color.navy)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .background(Color.sun, in: Circle())
+                    .accessibilityLabel("Noch \(whole) Sekunden")
+            }
+        }
+    }
+}
+
+private struct OpenQuestion: View {
+    let question: GameView.Question
+    let deadline: Date
+    let answer: (Double) -> Void
+
+    @ScaledMetric(relativeTo: .title3) private var badge = 38.0
+    @State private var guess = ""
+    @State private var slider = 0.0
+    @State private var sent = false
+    @FocusState private var typing: Bool
+
+    private struct Option: Identifiable {
+        let id: Int
+        let text: String
+    }
+
+    var body: some View {
+        TimerBar(deadline: deadline, seconds: question.seconds)
+        Text(question.text)
+            .font(.system(.title3, design: .rounded, weight: .heavy))
+            .minimumScaleFactor(0.7)
+        if let image = question.image {
+            AsyncImage(url: URL(string: image, relativeTo: Server.base)) { loaded in
+                loaded.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 12))
+            } placeholder: {
+                Color.clear
+            }
+            .frame(maxHeight: 180)
+            .accessibilityHidden(true)
+        }
+        Group {
+            if let options = question.options {
+                choices(options.enumerated().map { Option(id: $0.offset, text: $0.element) })
+            } else if let range = question.range {
+                sliderInput(range)
+            } else {
+                numberInput
+            }
+        }
+        // Antwort abgeschickt: ein kurzer Impuls bestätigt den Tipp, bevor der Server antwortet.
+        .sensoryFeedback(.impact, trigger: sent)
+    }
+
+    private func send(_ value: Double) {
+        sent = true
+        answer(value)
+    }
+
+    private func choices(_ options: [Option]) -> some View {
+        ForEach(options) { option in
+            let slot = option.id % 4
+            Button {
+                send(Double(option.id))
+            } label: {
+                HStack(spacing: 12) {
+                    Text(Tile.letters[slot])
+                        .foregroundStyle(Tile.edges[slot])
+                        .frame(width: badge, height: badge)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 10))
+                    Text(option.text).multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }
+            }
+            .buttonStyle(ChunkyButton(face: Tile.faces[slot], edge: Tile.edges[slot], text: .white, tall: true))
+            .accessibilityLabel("\(Tile.letters[slot]): \(option.text)")
+        }
+    }
+
+    @ViewBuilder
+    private func sliderInput(_ range: ClosedRange<Double>) -> some View {
+        let step = question.step
+        Spacer()
+        Text(question.answerText(slider))
+            .font(.system(size: 56, weight: .heavy, design: .rounded).monospacedDigit())
+            .minimumScaleFactor(0.5)
+            .lineLimit(1)
+            .contentTransition(.numericText(value: slider))
+            .animation(.snappy(duration: 0.15), value: slider)
+            .accessibilityHidden(true)
+        HStack(spacing: 14) {
+            nudge("minus", by: -step, in: range)
+            VStack(spacing: 2) {
+                Slider(value: $slider, in: range, step: step)
+                    .tint(Color.sun)
+                    // Eigenes Element: sonst liest VoiceOver den Anteil (0,5) statt der Schätzung vor.
+                    .accessibilityElement()
+                    .accessibilityLabel("Deine Schätzung")
+                    .accessibilityValue(question.answerText(slider))
+                    .accessibilityAdjustableAction { direction in
+                        let delta = direction == .increment ? step : -step
+                        slider = min(range.upperBound, max(range.lowerBound, slider + delta))
+                    }
+                HStack {
+                    Text(formatted(range.lowerBound))
+                    Spacer()
+                    Text(formatted(range.upperBound))
+                }
+                .font(.system(.footnote, design: .rounded, weight: .bold))
+                .foregroundStyle(Color.soft)
+                .accessibilityHidden(true)
+            }
+            nudge("plus", by: step, in: range)
+        }
+        // Jeder Rastschritt tickt, wie bei einem Drehrad.
+        .sensoryFeedback(.selection, trigger: slider)
+        .onAppear { slider = ((range.lowerBound + range.upperBound) / 2 / step).rounded() * step }
+        Spacer()
+        Button("Senden") { send(slider) }
+            .buttonStyle(ChunkyButton())
+    }
+
+    /// Feinjustierung: der Schieber allein trifft auf dem Handy selten genau.
+    private func nudge(_ symbol: String, by delta: Double, in range: ClosedRange<Double>) -> some View {
+        Button {
+            slider = min(range.upperBound, max(range.lowerBound, slider + delta))
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(.headline, weight: .heavy))
+                .frame(width: 48, height: 48)
+                .background(.white.opacity(0.14), in: Circle())
+        }
+        .buttonRepeatBehavior(.enabled)
+        .accessibilityLabel(delta < 0 ? "Weniger" : "Mehr")
+    }
+
+    @ViewBuilder
+    private var numberInput: some View {
+        let value = Double(guess.replacingOccurrences(of: ",", with: "."))
+        TextField(question.unit.flatMap { $0.isEmpty ? nil : "Schätzung in \($0)" } ?? "Deine Schätzung", text: $guess)
+            .keyboardType(.decimalPad)
+            .focused($typing)
+            .font(.system(.largeTitle, design: .rounded, weight: .heavy))
+            .multilineTextAlignment(.center)
+            .padding(12)
+            .foregroundStyle(Color.navy)
+            .background(.white, in: RoundedRectangle(cornerRadius: 14))
+            .environment(\.colorScheme, .light)
+            .onAppear { typing = true }
+        Button("Senden") {
+            if let value { send(value) }
+        }
+        .buttonStyle(ChunkyButton())
+        .disabled(value == nil)
+        .opacity(value == nil ? 0.5 : 1)
+        Spacer()
     }
 }
