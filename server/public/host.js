@@ -151,7 +151,7 @@ async function home() {
       h(
         "div",
         { className: "panel" },
-        h("p", { className: "hint" }, "In einer Team-Runde melden sich Mitarbeitende mit ihrem Namen und einer PIN an, die sie beim ersten Mal selbst wählen. So gehören die Ergebnisse über alle Runden derselben Person."),
+        h("p", { className: "hint" }, "In einer Team-Runde melden sich Mitarbeitende mit ihrem Namen und einer PIN an. Die PIN wählen sie beim ersten Mal selbst, dafür brauchen sie einmalig den Startcode von hier. So gehören die Ergebnisse über alle Runden derselben Person."),
         h(
           "ul",
           { className: "list" },
@@ -159,12 +159,12 @@ async function home() {
             h(
               "li",
               {},
-              h("span", {}, h("strong", {}, m.name), h("span", { className: "hint" }, m.pin ? " · PIN gesetzt" : " · noch keine PIN")),
+              h("span", {}, h("strong", {}, m.name), m.pin ? h("span", { className: "hint" }, " · PIN gesetzt") : [" · Startcode ", h("code", {}, m.start)]),
               m.pin &&
                 btn(
                   "PIN zurücksetzen",
                   async () => {
-                    if (!confirm(`PIN von ${m.name} zurücksetzen? ${m.name} wählt beim nächsten Anmelden eine neue.`)) return;
+                    if (!confirm(`PIN von ${m.name} zurücksetzen? ${m.name} braucht dann den neuen Startcode.`)) return;
                     await api("team/" + encodeURIComponent(m.name), { method: "DELETE" });
                     await home();
                   },

@@ -49,7 +49,8 @@ final class OnlineSession: Session {
     private var loop: Task<Void, Never>?
     private var joined = false
 
-    init(pin: String, name: String, teamPin: String?, setPin: Bool) {
+    /// startCode: nur beim ersten Anmelden im Team, zusammen mit der neu gewählten PIN.
+    init(pin: String, name: String, teamPin: String?, startCode: String?) {
         self.pin = pin
         // Die Geräte-ID ist das Geheimnis, mit dem man nach einem Unterbruch zurück ins Spiel kommt.
         let defaults = UserDefaults.standard
@@ -58,7 +59,10 @@ final class OnlineSession: Session {
         var hello: [String: Any] = ["type": "hello", "id": id, "name": name]
         if let teamPin {
             hello["teamPin"] = teamPin
-            hello["setPin"] = setPin
+            if let startCode {
+                hello["startCode"] = startCode
+                hello["setPin"] = true
+            }
         }
         self.hello = hello
         super.init()

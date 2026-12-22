@@ -35,6 +35,12 @@ async function isAdmin(req, env) {
 }
 
 // Team-Mitglieder melden sich mit Name und selbst gewählter PIN an. Abgelegt wird nur der gesalzene Hash, nie die PIN.
+// Unter pin:<name> liegt entweder { start } (einmaliger Startcode der Leitung, auch in den Metadaten) oder { salt, hash }.
+const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // ohne 0/O und 1/I
+const newStart = (env, name) => {
+  const start = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => CODE_CHARS[b % 32]).join("");
+  return env.KV.put(pinKey(name), JSON.stringify({ start }), { metadata: { start } }).then(() => start);
+};
 const pinKey = (name) => "pin:" + name.trim().toLowerCase();
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 // shortcut: eine vierstellige PIN lässt sich aus dem Hash durchprobieren, wenn jemand den Speicher lesen kann; bei Bedarf längere PIN verlangen.
@@ -57,11 +63,18 @@ function cleanTeam(input) {
   });
 }
 
-// Teamliste für den Admin: zu jedem Namen nur, ob schon eine PIN gesetzt ist.
+// Teamliste für den Admin: zu jedem Namen, ob die PIN gesetzt ist, sonst der Startcode fürs erste Anmelden.
+// Wer noch keinen Eintrag hat (neu erfasst oder aus der Zeit der Team-Codes), bekommt hier seinen Startcode.
 async function teamList(env) {
   const [team, { keys }] = await Promise.all([env.KV.get("team", "json"), env.KV.list({ prefix: "pin:" })]);
-  const set = new Set(keys.map((k) => k.name));
-  return (team ?? []).map(({ name }) => ({ name, pin: set.has(pinKey(name)) }));
+  const known = new Map(keys.map((k) => [k.name, k.metadata?.start]));
+  return Promise.all(
+    (team ?? []).map(async ({ name }) => {
+      const key = pinKey(name);
+      const start = known.has(key) ? known.get(key) : await newStart(env, name);
+      return start ? { name, pin: false, start } : { name, pin: true };
+    }),
+  );
 }
 
 async function list(env, prefix) {
@@ -154,9 +167,9 @@ export default {
         await env.KV.put("team", JSON.stringify(team));
         return Response.json(await teamList(env));
       }
-      // PIN zurücksetzen: die Person wählt beim nächsten Anmelden eine neue.
+      // PIN zurücksetzen: die Person bekommt einen neuen Startcode und wählt damit eine neue PIN.
       if (m === "DELETE" && id) {
-        await env.KV.delete(pinKey(id));
+        await newStart(env, id);
         return Response.json(await teamList(env));
       }
     }
@@ -247,17 +260,28 @@ export class Room extends DurableObject {
         const key = pinKey(name);
         const member = team.find((n) => pinKey(n) === key);
         const pin = String(m.teamPin ?? "");
-        if (!member || !/^\d{4}$/.test(pin)) return deny("Das ist eine Team-Runde. Melde dich mit deinem Namen und deiner PIN an.");
+        const ask = () => deny("Das ist eine Team-Runde. Melde dich mit deinem Namen und deiner PIN an.");
+        if (!member) return ask();
         const s = this.ctx.storage;
         const fails = (await s.get("fails:" + key)) ?? 0;
-        if (fails >= MAX_FAILS) return deny("Zu viele falsche PINs. Wende dich an die Leitung.");
+        if (fails >= MAX_FAILS) return deny("Zu viele Fehlversuche in diesem Spiel. Wende dich an die Leitung.");
+        const same = (a, b) => a.length === b.length && crypto.subtle.timingSafeEqual(enc.encode(a), enc.encode(b));
+        // shortcut: KV kann an einem anderen Standort bis zu einer Minute den alten Stand liefern (eben gesetzte oder zurückgesetzte PIN); wenn das stört, die PINs in ein Durable Object legen.
         const saved = await this.env.KV.get(key, "json");
-        if (!saved) {
-          // Erstes Anmelden: erst nach der Bestätigung wird die PIN abgelegt, damit ein Tippfehler niemanden aussperrt.
-          if (m.setPin !== true) return deny("Du meldest dich zum ersten Mal an. Wähle deine PIN und bestätige sie.", { newPin: true });
+        // Erstes Anmelden: gleich nach dem Namen sagen, dass es den Startcode braucht, statt erst eine PIN zu verlangen.
+        if (!saved?.hash && m.setPin !== true) {
+          return deny("Du meldest dich zum ersten Mal an. Gib den Startcode der Leitung ein und wähle deine PIN.", { newPin: true });
+        }
+        if (!/^\d{4}$/.test(pin)) return ask();
+        if (!saved?.hash) {
+          // Nur mit dem Startcode der Leitung, und erst nach der Bestätigung wird die PIN abgelegt.
+          if (!saved?.start || !same(String(m.startCode ?? "").trim().toUpperCase(), saved.start)) {
+            await s.put("fails:" + key, fails + 1);
+            return deny("Der Startcode stimmt nicht. Frag die Leitung danach.", { newPin: true });
+          }
           const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
           await this.env.KV.put(key, JSON.stringify({ salt, hash: await pinHash(pin, salt) }));
-        } else if (!crypto.subtle.timingSafeEqual(enc.encode(await pinHash(pin, saved.salt)), enc.encode(saved.hash))) {
+        } else if (!same(await pinHash(pin, saved.salt), saved.hash)) {
           await s.put("fails:" + key, fails + 1);
           return deny(`Die PIN stimmt nicht. Noch ${MAX_FAILS - fails - 1} Versuche in diesem Spiel.`);
         }

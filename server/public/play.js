@@ -8,7 +8,7 @@ let conn;
 let key;
 let waitTimer;
 
-// team: die Runde verlangt Name und PIN aus dem Team. newPin: erstes Anmelden, die PIN wird gewählt und bestätigt.
+// team: die Runde verlangt Name und PIN aus dem Team. newPin: erstes Anmelden mit Startcode, die PIN wird gewählt und bestätigt.
 function form(error, team = false, pinValue, newPin = false) {
   conn?.close();
   conn = key = null;
@@ -29,6 +29,7 @@ function form(error, team = false, pinValue, newPin = false) {
   const secret = () => h("input", { className: "pinput", type: "password", inputMode: "numeric", pattern: "\\d{4}", maxLength: 4, required: true, autocomplete: "off" });
   const teamPin = team && secret();
   const again = newPin && secret();
+  const start = newPin && h("input", { className: "pinput", maxLength: 6, required: true, autocomplete: "off", autocapitalize: "characters" });
   root.replaceChildren(
     brand(),
     h(
@@ -38,11 +39,12 @@ function form(error, team = false, pinValue, newPin = false) {
           e.preventDefault();
           if (again && again.value !== teamPin.value) return form("Die beiden PINs sind nicht gleich.", true, pin.value, true);
           localStorage.quizName = who.value.trim();
-          join(pin.value, who.value.trim(), teamPin?.value, newPin);
+          join(pin.value, who.value.trim(), teamPin?.value, start ? start.value.trim() : undefined);
         },
       },
       h("label", {}, "Spielcode", pin),
       h("label", {}, "Dein Name", who),
+      start && h("label", {}, "Startcode der Leitung", start),
       teamPin && h("label", {}, newPin ? "Neue PIN (4 Ziffern)" : "Deine PIN", teamPin),
       again && h("label", {}, "PIN wiederholen", again),
       again && h("p", { className: "hint" }, "Nimm eine PIN, die du sonst nirgends brauchst."),
@@ -51,16 +53,17 @@ function form(error, team = false, pinValue, newPin = false) {
     ),
     h("a", { className: "admin", href: "/host" }, "Anmelden als Leitung"),
   );
-  (!pin.value ? pin : team && who.value ? teamPin : who).focus();
+  (!pin.value ? pin : start || (team && who.value ? teamPin : who)).focus();
 }
 
-function join(pin, name, teamPin, setPin) {
+// startCode: nur beim ersten Anmelden im Team; er wird nicht für später gemerkt.
+function join(pin, name, teamPin, startCode) {
   sessionStorage.quizGame = JSON.stringify({ pin, name, teamPin });
   let joined = false;
   root.replaceChildren(h("p", {}, "Verbinde …"));
   conn = connect(
     pin,
-    { id, name, teamPin, setPin },
+    { id, name, teamPin, startCode, setPin: !!startCode },
     (view) => {
       joined = true;
       show(view);

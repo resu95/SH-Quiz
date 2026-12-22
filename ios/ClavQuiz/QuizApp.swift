@@ -53,11 +53,12 @@ struct StartScreen: View {
     // Die PIN wird nie auf dem Gerät gemerkt.
     @State private var teamPin = ""
     @State private var pinAgain = ""
+    @State private var startCode = ""
     @State private var quizzes = PracticeStore.saved()
 
     private var canJoin: Bool {
         pin.count == 6 && !name.trimmingCharacters(in: .whitespaces).isEmpty
-            && (!needsTeamPin || teamPin.count == 4) && (!needsNewPin || pinAgain == teamPin)
+            && (!needsTeamPin || teamPin.count == 4) && (!needsNewPin || (pinAgain == teamPin && startCode.count == 6))
     }
 
     var body: some View {
@@ -98,6 +99,16 @@ struct StartScreen: View {
                     .onSubmit { if canJoin { join() } }
                     .onChange(of: name) { _, new in name = String(new.prefix(20)) }
             }
+            if needsNewPin {
+                field("Startcode der Leitung") {
+                    TextField("ABC234", text: $startCode)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .font(.system(size: 26, weight: .bold, design: .monospaced))
+                        .multilineTextAlignment(.center)
+                        .onChange(of: startCode) { _, new in startCode = String(new.uppercased().prefix(6)) }
+                }
+            }
             if needsTeamPin {
                 pinField(needsNewPin ? "Neue PIN (4 Ziffern)" : "Deine PIN", text: $teamPin)
             }
@@ -125,9 +136,10 @@ struct StartScreen: View {
 
     private func join() {
         message = nil
-        start(OnlineSession(pin: pin, name: name.trimmingCharacters(in: .whitespaces), teamPin: needsTeamPin ? teamPin : nil, setPin: needsNewPin))
+        start(OnlineSession(pin: pin, name: name.trimmingCharacters(in: .whitespaces), teamPin: needsTeamPin ? teamPin : nil, startCode: needsNewPin ? startCode : nil))
         teamPin = ""
         pinAgain = ""
+        startCode = ""
     }
 
     private func pinField(_ label: String, text: Binding<String>) -> some View {

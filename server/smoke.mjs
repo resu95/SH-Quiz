@@ -121,10 +121,12 @@ assert.deepEqual(saved.questions, ["2+2?", "Wie viele?"]);
 assert.equal((await api("results/" + encodeURIComponent(mine.id), { method: "DELETE" })).status, 200);
 assert(!(await json("results")).some((r) => r.id === mine.id), "Runde gelöscht");
 
-// Team-Runde: nur mit Name und PIN aus der Teamliste. Die PIN wird beim ersten Mal gewählt und bestätigt.
+// Team-Runde: nur mit Name und PIN aus der Teamliste. Die PIN wird beim ersten Mal mit dem Startcode der Leitung gewählt.
 const before = await json("team");
 const team = await json("team", { method: "PUT", body: JSON.stringify([...before, { name: "Smoke-Dora" }]) });
-assert.deepEqual(team.find((m) => m.name === "Smoke-Dora"), { name: "Smoke-Dora", pin: false });
+const dora = team.find((m) => m.name === "Smoke-Dora");
+assert(!dora.pin);
+assert.match(dora.start, /^[A-Z2-9]{6}$/);
 const tg = await json("games", { method: "POST", body: JSON.stringify({ quizId, team: true }) });
 // Jeder Versuch ist eine eigene Verbindung, die danach wieder schliesst.
 const tries = [];
@@ -136,25 +138,30 @@ const login = async (hello, expected) => {
 await login({ name: "Gast" }, "Team-Runde");
 await login({ name: "Fremd", teamPin: "4711" }, "Team-Runde");
 await login({ name: "constructor", teamPin: "4711" }, "Team-Runde");
-await login({ name: "smoke-dora", teamPin: "47" }, "Team-Runde");
+await login({ name: "smoke-dora" }, "zum ersten Mal"); // schon der Name allein führt zum ersten Anmelden
 await login({ name: "smoke-dora", teamPin: "4711" }, "zum ersten Mal");
-assert(!(await json("team")).find((m) => m.name === "Smoke-Dora").pin, "ohne Bestätigung wird keine PIN abgelegt");
-const member = client(tg.pin, { id: crypto.randomUUID(), name: " smoke-dora ", teamPin: "4711", setPin: true });
+await login({ name: "smoke-dora", teamPin: "4711", setPin: true }, "Startcode stimmt nicht");
+await login({ name: "smoke-dora", teamPin: "4711", setPin: true, startCode: "AAAAAA" }, "Startcode stimmt nicht");
+assert.equal((await json("team")).find((m) => m.name === "Smoke-Dora").start, dora.start, "ohne Startcode wird keine PIN abgelegt");
+const member = client(tg.pin, { id: crypto.randomUUID(), name: " smoke-dora ", teamPin: "4711", setPin: true, startCode: dora.start.toLowerCase() });
 await member.until((c) => c.view?.me?.name === "Smoke-Dora");
-assert((await json("team")).find((m) => m.name === "Smoke-Dora").pin, "PIN ist gesetzt");
+assert.deepEqual((await json("team")).find((m) => m.name === "Smoke-Dora"), { name: "Smoke-Dora", pin: true }, "PIN gesetzt, Startcode verbraucht");
+await login({ name: "Smoke-Dora", teamPin: "47" }, "Team-Runde"); // unvollständige PIN zählt nicht als Fehlversuch
 await login({ name: "Smoke-Dora", teamPin: "0000" }, "stimmt nicht");
-await login({ name: "Smoke-Dora", teamPin: "0000", setPin: true }, "stimmt nicht"); // eine gesetzte PIN lässt sich nicht überschreiben
+await login({ name: "Smoke-Dora", teamPin: "0000", setPin: true, startCode: dora.start }, "PIN stimmt nicht"); // eine gesetzte PIN lässt sich nicht überschreiben
 // Dieselbe Person von einem zweiten Gerät: gleiche Identität, kein zweiter Eintrag.
 const second = client(tg.pin, { id: crypto.randomUUID(), name: "Smoke-Dora", teamPin: "4711" });
 await second.until((c) => c.view?.me?.name === "Smoke-Dora" && c.view.players.length === 1);
-// Zurücksetzen durch die Leitung: die alte PIN gilt nicht mehr, die Person wählt neu.
-await json("team/" + encodeURIComponent("Smoke-Dora"), { method: "DELETE" });
+// Zurücksetzen durch die Leitung: die alte PIN gilt nicht mehr, die Person wählt mit einem neuen Startcode neu.
+const fresh = (await json("team/" + encodeURIComponent("Smoke-Dora"), { method: "DELETE" })).find((m) => m.name === "Smoke-Dora").start;
+assert.notEqual(fresh, dora.start);
 await login({ name: "Smoke-Dora", teamPin: "4711" }, "zum ersten Mal");
-const renewed = client(tg.pin, { id: crypto.randomUUID(), name: "Smoke-Dora", teamPin: "4711", setPin: true });
+const renewed = client(tg.pin, { id: crypto.randomUUID(), name: "Smoke-Dora", teamPin: "4711", setPin: true, startCode: fresh });
 tries.push(renewed);
 await renewed.until((c) => c.view);
 // Nach fünf falschen PINs ist der Name für dieses Spiel gesperrt, auch mit der richtigen PIN.
-for (let i = 0; i < 3; i++) await login({ name: "Smoke-Dora", teamPin: "0000" }, "stimmt nicht");
+// Bisher vier Fehlversuche: zwei falsche Startcodes, zwei falsche PINs.
+await login({ name: "Smoke-Dora", teamPin: "0000" }, "PIN stimmt nicht");
 await login({ name: "Smoke-Dora", teamPin: "4711" }, "Zu viele");
 // Abbruch: alle fliegen raus, der Raum ist weg, kein Ergebnis.
 const thost = client(tg.pin, { host: tg.hostToken });
