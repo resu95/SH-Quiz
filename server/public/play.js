@@ -149,8 +149,9 @@ function show(v) {
     ];
   } else {
     body = [
-      h("h1", { className: "pop" }, me.rank <= 3 ? `Platz ${me.rank}: Gratulation!` : "Fertig!"),
-      h("p", { className: "big" }, `Platz ${me.rank} von ${v.players.length}`),
+      h("h1", { className: "pop" }, me.passed != null ? (me.passed ? "Bestanden" : "Nicht bestanden") : me.rank <= 3 ? `Platz ${me.rank}: Gratulation!` : "Fertig!"),
+      me.passed != null && h("p", { className: "big" }, `${me.hits} von ${v.total} richtig (${Math.floor((me.hits * 100) / v.total)} %), nötig sind ${v.pass} %`),
+      h("p", { className: me.passed == null ? "big" : "" }, `Platz ${me.rank} von ${v.players.length}`),
       h("p", {}, `${num(me.score)} Punkte`),
       h("button", { onclick: () => form() }, "Neues Spiel"),
     ];

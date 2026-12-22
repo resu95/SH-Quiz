@@ -21,3 +21,6 @@ server/.wrangler/
 xcuserdata/
 DerivedData/
 *.xcuserstate
+
+# Interne Inhalte (Fragen aus dem Mitarbeiterdossier), nicht ins öffentliche Repo
+dossier/

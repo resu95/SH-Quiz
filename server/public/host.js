@@ -331,6 +331,7 @@ function normalise(quiz) {
   return {
     title: String(quiz.title ?? ""),
     practice: !!quiz.practice,
+    pass: Number(quiz.pass) || undefined,
     questions: quiz.questions.map((q) =>
       q?.type === "estimate"
         ? { text: "", seconds: 20, unit: "", ...q, correct: Number(q.correct) || 0 }
@@ -381,6 +382,12 @@ function editor(id, quiz, changed = false) {
           { className: "check" },
           h("input", { type: "checkbox", checked: !!quiz.practice, onchange: (e) => (quiz.practice = e.target.checked) }),
           "Zum Üben in der App freigeben (die App lädt dann auch die Lösungen)",
+        ),
+        h(
+          "label",
+          {},
+          "Bestanden ab … % richtig (leer: keine Bewertung)",
+          h("input", { type: "number", min: 1, max: 100, value: quiz.pass ?? "", oninput: (e) => (quiz.pass = e.target.valueAsNumber || undefined) }),
         ),
         qs.map(questionFields),
         btn("Frage hinzufügen", change(() => qs.push(newQuestion()))),

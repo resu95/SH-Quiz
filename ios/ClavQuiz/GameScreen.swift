@@ -122,7 +122,18 @@ struct GameScreen: View {
             reveal(view)
         case .end:
             Spacer()
-            title(session.isPractice ? "Geschafft!" : (view.me?.rank ?? 9) <= 3 ? "Platz \(view.me?.rank ?? 0): Gratulation!" : "Fertig!")
+            if let me = view.me, let passed = me.passed, let pass = view.pass {
+                let hits = me.hits ?? 0
+                title(passed ? "Bestanden" : "Nicht bestanden")
+                Image(systemName: passed ? "checkmark.circle.fill" : "xmark.circle.fill")
+                    .font(.system(size: 64))
+                    .foregroundStyle(passed ? Color.good : Color.bad)
+                    .accessibilityHidden(true)
+                Text("\(hits) von \(view.total) richtig (\(hits * 100 / max(view.total, 1)) %)").font(.clav(.title2, weight: .bold))
+                Text("Nötig sind \(pass) %").foregroundStyle(Color.soft)
+            } else {
+                title(session.isPractice ? "Geschafft!" : (view.me?.rank ?? 9) <= 3 ? "Platz \(view.me?.rank ?? 0): Gratulation!" : "Fertig!")
+            }
             if !session.isPractice {
                 Text("Platz \(view.me?.rank ?? 0) von \(view.players.count)").font(.clav(.title, weight: .bold))
             }

@@ -54,6 +54,9 @@ struct GameView: Decodable, Equatable {
         var rank: Int
         var answer: Double?
         var streak: Int
+        var hits: Int?
+        /// Nur am Schluss eines Quiz mit Bestanden-Grenze gesetzt.
+        var passed: Bool?
         var points: Int?
         var moved: Int?
     }
@@ -62,6 +65,8 @@ struct GameView: Decodable, Equatable {
     var phase: Phase
     var q: Int
     var total: Int
+    /// Bestanden-Grenze in Prozent, nur am Schluss.
+    var pass: Int?
     var players: [Entry]
     var question: Question?
     var leftMs: Int?

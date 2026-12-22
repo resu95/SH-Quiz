@@ -60,7 +60,8 @@ assert(!(await (await open("")).json()).some((q) => q.id === quizId));
 const ranged = (range) => put({ ...quiz, questions: [quiz.questions[0], { ...quiz.questions[1], ...range }] });
 assert.equal((await ranged({ min: 0 })).status, 400, "Schieber braucht beide Grenzen");
 assert.equal((await ranged({ min: 0, max: 10 })).status, 400, "richtiger Wert muss im Bereich liegen");
-assert.equal((await put({ ...quiz, practice: true })).status, 200);
+assert.equal((await put({ ...quiz, pass: 0 })).status, 400, "Bestanden-Grenze von 1 bis 100");
+assert.equal((await put({ ...quiz, practice: true, pass: 70 })).status, 200);
 assert((await (await open("")).json()).some((q) => q.id === quizId && q.count === 2));
 assert.equal((await (await open("/" + quizId)).json()).questions[0].correct, 1);
 assert((await (await api("quizzes")).json()).some((q) => q.id === quizId && q.count === 2));
@@ -108,6 +109,11 @@ assert.equal(host.view.question.correct, 100);
 
 host.send({ type: "next" });
 await host.until((c) => c.view.phase === "end");
+// Bestanden ab 70 %: Anna hat beide Fragen richtig, Ben keine.
+await anna.until((c) => c.view.phase === "end");
+await ben.until((c) => c.view.phase === "end");
+assert.deepEqual([anna.view.pass, anna.view.me.hits, anna.view.me.passed], [70, 2, true]);
+assert.deepEqual([ben.view.me.hits, ben.view.me.passed], [0, false]);
 assert.deepEqual(host.view.players.map((p) => p.name), ["Anna", "Ben"]);
 
 const results = await (await api("results")).json();

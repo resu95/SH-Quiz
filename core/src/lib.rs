@@ -11,6 +11,9 @@ pub struct Quiz {
     /// Von der Leitung freigegeben: die App darf das Quiz samt Lösungen zum Üben laden.
     #[serde(default)]
     pub practice: bool,
+    /// Bestanden ab so vielen Prozent richtiger Antworten; ohne Angabe gibt es keine Bewertung.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pass: Option<u32>,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -64,6 +67,9 @@ pub struct Player {
     /// Treffer in Folge; ab dem zweiten gibt es Bonus.
     #[serde(default)]
     pub streak: u32,
+    /// Richtig beantwortete Fragen, für «Bestanden».
+    #[serde(default)]
+    pub hits: u32,
     /// Rang vor der letzten Auflösung, für «2 Plätze gutgemacht».
     #[serde(default)]
     pub prev_rank: usize,
@@ -100,6 +106,9 @@ impl Quiz {
         }
         if !(1..=100).contains(&self.questions.len()) {
             return Err("Ein Quiz braucht 1 bis 100 Fragen".into());
+        }
+        if self.pass.is_some_and(|p| !(1..=100).contains(&p)) {
+            return Err("Bestanden-Grenze muss 1 bis 100 Prozent sein".into());
         }
         for (i, q) in self.questions.iter().enumerate() {
             let n = i + 1;
@@ -207,6 +216,7 @@ impl Game {
                 Kind::Estimate { .. } => pts >= 900,
             };
             p.streak = if hit { p.streak + 1 } else { 0 };
+            p.hits += hit as u32;
             pts += 100 * p.streak.saturating_sub(1).min(5);
             p.prev_rank = rank;
             p.score += pts;
@@ -233,7 +243,7 @@ impl Game {
                 }
                 // Wer später einsteigt, bekommt für verpasste Fragen 0 Punkte.
                 let history = vec![0; self.revealed()];
-                self.players.push(Player { id, name, score: 0, answer: None, answered_at: 0, history, streak: 0, prev_rank: 0 });
+                self.players.push(Player { id, name, score: 0, answer: None, answered_at: 0, history, streak: 0, hits: 0, prev_rank: 0 });
             }
             Event::Start => {
                 if self.phase != Phase::Lobby {
@@ -342,10 +352,15 @@ impl Game {
                     "rank": rank,
                     "answer": p.answer,
                     "streak": p.streak,
+                    "hits": p.hits,
                     "points": if reveal { p.history.last().copied() } else { None },
                     // gewonnene Plätze; nach der ersten Frage gibt es noch keinen Vergleich
                     "moved": if reveal && self.q > 0 { Some(p.prev_rank as i64 - rank as i64) } else { None },
                 });
+                if let (Phase::End, Some(pass)) = (self.phase, self.quiz.pass) {
+                    v["pass"] = json!(pass);
+                    v["me"]["passed"] = json!(p.hits * 100 >= pass * self.quiz.questions.len() as u32);
+                }
             }
         }
         v
@@ -475,6 +490,30 @@ mod tests {
     }
 
     #[test]
+    fn pass_mark() {
+        let q = json!({"type": "choice", "text": "?", "seconds": 10, "options": ["a", "b"], "correct": 0});
+        let quiz = |pass: u32| serde_json::from_value::<Quiz>(json!({"title": "T", "pass": pass, "questions": [q, q, q]})).unwrap();
+        assert!(Game::new(quiz(0)).is_err());
+        assert!(Game::new(quiz(101)).is_err());
+        // Zwei von drei richtig sind 66,7 %: reicht für 66, nicht für 67.
+        for (pass, passed) in [(66, true), (67, false)] {
+            let mut g = Game::new(quiz(pass)).unwrap();
+            join(&mut g, "a", "Anna").unwrap();
+            g.apply(Event::Start, 0).unwrap();
+            let mut now = 0;
+            for value in [0.0, 0.0, 1.0] {
+                assert!(g.view(Some("a"), 0)["me"].get("passed").is_none(), "Urteil erst am Schluss");
+                now += LEAD_MS; // jede Frage öffnet nach dem Vorlauf
+                answer(&mut g, "a", value, now).unwrap();
+                g.apply(Event::Next, now).unwrap();
+            }
+            let v = g.view(Some("a"), 0);
+            assert_eq!((v["phase"].as_str(), v["me"]["hits"].as_u64(), v["pass"].as_u64()), (Some("end"), Some(2), Some(pass as u64)));
+            assert_eq!(v["me"]["passed"], passed);
+        }
+    }
+
+    #[test]
     fn streak_rank_and_kick() {
         let q = json!({"type": "choice", "text": "?", "seconds": 10, "options": ["a", "b"], "correct": 0});
         let quiz = serde_json::from_value(json!({"title": "T", "questions": [q, q, q]})).unwrap();
@@ -551,7 +590,7 @@ mod tests {
         let mut q = quiz();
         q.questions[0].seconds = 0;
         assert!(q.validate().is_err());
-        assert!(Game::new(Quiz { title: "x".into(), questions: vec![], practice: false }).is_err());
+        assert!(Game::new(Quiz { title: "x".into(), questions: vec![], practice: false, pass: None }).is_err());
         let range = |min, max| {
             let mut q = quiz();
             q.questions[1].kind = Kind::Estimate { correct: 200.0, unit: String::new(), min, max };
