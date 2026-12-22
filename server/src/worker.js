@@ -175,7 +175,7 @@ export default {
     }
 
     if (kind === "games" && m === "POST") {
-      const { quizId, team: teamGame } = await req.json();
+      const { quizId, team: teamGame, exam } = await req.json();
       const quiz = await env.KV.get("quiz:" + quizId, "json");
       if (!quiz) return text("Quiz nicht gefunden", 404);
       // Team-Runde: der Raum kennt die Namen, Gäste kommen nicht hinein.
@@ -185,11 +185,17 @@ export default {
         if (!members.length) return text("Das Team ist noch leer", 400);
         team = members.map((x) => x.name);
       }
+      // LZK: Einzelprüfung für genau eine Person aus dem Team, ohne Leitung am Bildschirm.
+      if (exam !== undefined) {
+        const member = ((await env.KV.get("team", "json")) ?? []).find((x) => x.name === exam);
+        if (!member) return text("Diese Person ist nicht im Team", 400);
+        team = [member.name];
+      }
       for (let i = 0; i < 5; i++) {
         const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, "0");
         const r = await room(env, pin).fetch("http://room/init", {
           method: "POST",
-          body: JSON.stringify({ quiz, pin, team }),
+          body: JSON.stringify({ quiz, pin, team, solo: exam !== undefined }),
         });
         if (r.ok) return Response.json({ pin, ...(await r.json()) });
         if (r.status !== 409) return r;
@@ -217,12 +223,12 @@ export class Room extends DurableObject {
     // /init ist nur intern erreichbar: von aussen kommen ausschliesslich /ws/<code>-Anfragen an.
     if (new URL(req.url).pathname === "/init") {
       if (await s.get("state")) return text("exists", 409);
-      const { quiz, pin, team } = await req.json();
+      const { quiz, pin, team, solo } = await req.json();
       const r = core({ op: "new", quiz });
       if (r.err) return text(r.err, 400);
       const hostToken = crypto.randomUUID();
       const expires = Date.now() + TTL;
-      await s.put({ state: r.ok.state, hostToken, pin, expires, team });
+      await s.put({ state: r.ok.state, hostToken, pin, expires, team, solo });
       await s.setAlarm(expires);
       return Response.json({ hostToken });
     }
@@ -290,7 +296,8 @@ export class Room extends DurableObject {
         name = member;
       } else if (id.length < 16 || id.length > 64) return;
       await this.step({ type: "join", id, name }, ws, { id });
-    } else if (who?.host && (m.type === "start" || m.type === "next")) {
+    } else if ((m.type === "start" || m.type === "next") && (who?.host || (who?.id && (await this.ctx.storage.get("solo"))))) {
+      // In der Einzelprüfung startet und blättert die Person selbst.
       await this.step({ type: m.type }, ws);
     } else if (who?.host && m.type === "kick") {
       await this.step({ type: "kick", name: String(m.name ?? "") }, ws);
@@ -314,33 +321,48 @@ export class Room extends DurableObject {
       state = r.ok.state;
       await s.put("state", state);
       await s.setAlarm(r.ok.deadline ?? (await s.get("expires")));
-      if (state.phase === "end" && !(await s.get("saved"))) {
-        await s.put("saved", true);
-        const date = new Date().toISOString();
-        const players = state.players.map(({ name, score, history }) => ({ name, score, history }));
-        const team = !!(await s.get("team"));
-        const questions = state.quiz.questions.map((q) => q.text);
-        await this.env.KV.put(
-          `result:${date}:${await s.get("pin")}`,
-          JSON.stringify({ title: state.quiz.title, date, team, questions, players }),
-          { metadata: { title: state.quiz.title, date, team, players: players.length } },
-        );
-      }
+      if (state.phase === "end") await this.save(state);
     }
+    const solo = await s.get("solo");
     if (attach) ws.serializeAttachment(attach);
     for (const sock of this.ctx.getWebSockets()) {
       const who = sock.deserializeAttachment();
       if (!who) continue;
       const view = core({ op: "view", state, me: who.id ?? null, now }).ok;
+      if (solo) view.solo = true;
       try {
         sock.send(JSON.stringify({ view }));
       } catch {} // Verbindung gerade weg, der Client meldet sich neu
     }
   }
 
+  // Legt das Ergebnis einmal ab. Eine LZK meldet dazu, wer sie gemacht hat und ob sie bestanden ist.
+  async save(state) {
+    const s = this.ctx.storage;
+    if (await s.get("saved")) return;
+    await s.put("saved", true);
+    const date = new Date().toISOString();
+    const total = state.quiz.questions.length;
+    const pass = state.quiz.pass;
+    const players = state.players.map(({ name, score, history, hits }) => ({ name, score, history, hits }));
+    const team = !!(await s.get("team"));
+    const exam = !!(await s.get("solo"));
+    const done = state.phase === "end";
+    const one = exam ? players[0] : null;
+    const meta = exam ? { exam, done, name: one?.name, hits: one?.hits, total, pass } : {};
+    await this.env.KV.put(
+      `result:${date}:${await s.get("pin")}`,
+      JSON.stringify({ title: state.quiz.title, date, team, exam, done, pass, questions: state.quiz.questions.map((q) => q.text), players }),
+      { metadata: { title: state.quiz.title, date, team, players: players.length, ...meta } },
+    );
+  }
+
   async alarm() {
     const s = this.ctx.storage;
     if (Date.now() < (await s.get("expires"))) return this.step({ type: "tick" });
+    // Eine begonnene, aber nicht beendete LZK soll die Leitung sehen.
+    const state = await s.get("state");
+    if ((await s.get("solo")) && state?.phase !== "lobby" && state?.players.length) await this.save(state);
     await this.close("Das Spiel ist beendet");
   }
 

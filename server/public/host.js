@@ -124,6 +124,7 @@ async function home() {
                     h(
                       "div",
                       {},
+                      btn("LZK freischalten", () => exam(q, team), "quiet", { disabled: !team.length, title: team.length ? "" : "Zuerst im Reiter «Team» Mitglieder erfassen" }),
                       btn("Bearbeiten", async () => editor(q.id, await api("quizzes/" + q.id))),
                       btn("Duplizieren", async () => {
                         const copy = await api("quizzes/" + q.id);
@@ -186,7 +187,7 @@ async function home() {
           member,
           h("button", {}, "Hinzufügen"),
         ),
-        results.some((r) => r.team) && btn("Team-Auswertung", () => teamStats(results.filter((r) => r.team))),
+        results.some((r) => r.team && !r.exam) && btn("Team-Auswertung", () => teamStats(results.filter((r) => r.team && !r.exam))),
       ),
     ],
     results: () => [
@@ -201,7 +202,14 @@ async function home() {
                 h(
                   "li",
                   {},
-                  h("span", {}, h("strong", {}, r.title), r.team && h("span", { className: "tag" }, "Team"), h("br"), h("span", { className: "hint" }, `${when(r.date)} · ${r.players} Spieler`)),
+                  h(
+                    "span",
+                    {},
+                    h("strong", {}, r.title),
+                    r.exam ? h("span", { className: "tag" }, "LZK") : r.team && h("span", { className: "tag" }, "Team"),
+                    h("br"),
+                    h("span", { className: "hint" }, r.exam ? `${when(r.date)} · ${r.name} · ${verdict(r, r.hits, r.total)}` : `${when(r.date)} · ${r.players} Spieler`),
+                  ),
                   btn("Ansehen", async () => result(r.id, await api("results/" + encodeURIComponent(r.id))), "quiet small"),
                 ),
               ),
@@ -222,6 +230,34 @@ async function home() {
   );
 }
 
+// «Bestanden (34 von 39 richtig)»; ohne Grenze nur der Anteil. r ist ein Ergebnis oder sein Listeneintrag.
+const verdict = (r, hits, total) =>
+  (r.done === false ? "Abgebrochen" : r.pass ? (hits * 100 >= r.pass * total ? "Bestanden" : "Nicht bestanden") : "Ohne Bewertung") + ` (${hits} von ${total} richtig)`;
+
+// LZK: Einzelprüfung für eine Person. Sie meldet sich mit dem Code, ihrem Namen und ihrer PIN an.
+function exam(q, team) {
+  page(
+    h("h1", {}, "LZK freischalten"),
+    h("p", { className: "hint" }, `«${q.title}» als Einzelprüfung. Die Person hat einen Versuch, den Code kann nur sie brauchen. Für wen?`),
+    h(
+      "div",
+      { className: "row" },
+      team.map((m) =>
+        btn(m.name, async () => {
+          const { pin } = await api("games", { method: "POST", body: JSON.stringify({ quizId: q.id, exam: m.name }) });
+          page(
+            h("h1", {}, `LZK für ${m.name}`),
+            h("p", { className: "big" }, h("code", {}, pin)),
+            h("p", { className: "hint" }, `${m.name} gibt diesen Code auf ${location.host} oder in der App ein und meldet sich mit Namen und PIN an. Der Code gilt 6 Stunden. Das Resultat steht danach im Reiter «Ergebnisse».`),
+            btn("Zurück", home, ""),
+          );
+        }),
+      ),
+    ),
+    btn("Abbrechen", home, "quiet"),
+  );
+}
+
 // Zellen, die Excel als Formel lesen würde, werden entschärft: Namen sind fremde Eingaben.
 const csvCell = (v) => `"${String(v).replace(/^[=+\-@\t]/, "'$&").replaceAll('"', '""')}"`;
 
@@ -231,23 +267,25 @@ function result(id, r) {
   const cols = Array.from({ length: count }, (_, i) => i);
   const csv = () =>
     "\uFEFF" +
-    [["Platz", "Name", "Punkte", ...cols.map((i) => `F${i + 1}`)], ...rows.map((p, i) => [i + 1, p.name, p.score, ...cols.map((c) => p.history[c] ?? 0)])]
+    [["Platz", "Name", "Punkte", "Richtig", ...cols.map((i) => `F${i + 1}`)], ...rows.map((p, i) => [i + 1, p.name, p.score, p.hits ?? "", ...cols.map((c) => p.history[c] ?? 0)])]
       .map((row) => row.map(csvCell).join(";"))
       .join("\r\n");
   page(
     h("h1", {}, r.title),
-    h("p", { className: "hint" }, `${when(r.date)} · ${rows.length} Spieler${r.team ? " · Team-Runde" : ""}`),
+    h("p", { className: "hint" }, `${when(r.date)} · ${r.exam ? "LZK" : `${rows.length} Spieler${r.team ? " · Team-Runde" : ""}`}`),
+    r.exam && rows[0] && h("p", { className: "big" }, `${rows[0].name}: ${verdict(r, rows[0].hits, r.questions.length)}`),
+    r.exam && r.pass && h("p", { className: "hint" }, `Nötig sind ${r.pass} % richtige Antworten.`),
     h(
       "div",
       { className: "scroll" },
       h(
         "table",
         {},
-        h("thead", {}, h("tr", {}, h("th", {}, "Platz"), h("th", {}, "Name"), h("th", {}, "Punkte"), cols.map((i) => h("th", {}, `F${i + 1}`)))),
+        h("thead", {}, h("tr", {}, h("th", {}, "Platz"), h("th", {}, "Name"), h("th", {}, "Punkte"), h("th", {}, "Richtig"), cols.map((i) => h("th", {}, `F${i + 1}`)))),
         h(
           "tbody",
           {},
-          rows.map((p, i) => h("tr", {}, h("td", {}, i + 1), h("td", {}, p.name), h("td", {}, num(p.score)), cols.map((c) => h("td", {}, num(p.history[c] ?? 0))))),
+          rows.map((p, i) => h("tr", {}, h("td", {}, i + 1), h("td", {}, p.name), h("td", {}, num(p.score)), h("td", {}, p.hits ?? ""), cols.map((c) => h("td", {}, num(p.history[c] ?? 0))))),
         ),
       ),
     ),

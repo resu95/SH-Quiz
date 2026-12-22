@@ -88,7 +88,14 @@ function show(v) {
   let mood = "";
   let body;
   if (v.phase === "lobby") {
-    body = [h("h1", {}, "Du bist dabei!"), h("p", { className: "big" }, me.name), h("p", { className: "hint" }, "Gleich geht es los. Schau auf den grossen Bildschirm.")];
+    body = v.solo
+      ? [
+          h("h1", {}, v.title),
+          h("p", { className: "big" }, me.name),
+          h("p", { className: "hint" }, `${v.total} Fragen, ein Versuch. Jede Frage hat eine Zeitgrenze. Starte, wenn du bereit bist.`),
+          h("button", { onclick: () => conn.send({ type: "start" }) }, "Starten"),
+        ]
+      : [h("h1", {}, "Du bist dabei!"), h("p", { className: "big" }, me.name), h("p", { className: "hint" }, "Gleich geht es los. Schau auf den grossen Bildschirm.")];
   } else if (waiting) {
     body = [h("p", { className: "hint" }, `Frage ${v.q + 1} von ${v.total}`), h("p", {}, h("span", { className: "pill sun" }, kindLabel(q))), h("h2", {}, q.text), countdown(v.wait_ms, "count huge")];
   } else if (v.phase === "question" && me.answer != null) {
@@ -143,15 +150,17 @@ function show(v) {
       q.type === "estimate" && me.answer != null && h("p", {}, `Du hast ${num(me.answer)} geschätzt.`),
       h("p", { className: "big" }, `+${num(me.points)} Punkte`),
       me.streak >= 2 && h("p", { className: "tag" }, `${me.streak} Treffer in Folge: Bonus!`),
-      h("p", {}, `Platz ${me.rank} von ${v.players.length}`),
+      !v.solo && h("p", {}, `Platz ${me.rank} von ${v.players.length}`),
+      v.solo && h("button", { onclick: () => conn.send({ type: "next" }) }, v.q + 1 < v.total ? "Weiter" : "Ergebnis zeigen"),
       me.moved > 0 && h("p", { className: "up" }, `▲ ${places(me.moved)} gutgemacht`),
       me.moved < 0 && h("p", { className: "down" }, `▼ ${places(-me.moved)} verloren`),
     ];
   } else {
     body = [
-      h("h1", { className: "pop" }, me.passed != null ? (me.passed ? "Bestanden" : "Nicht bestanden") : me.rank <= 3 ? `Platz ${me.rank}: Gratulation!` : "Fertig!"),
+      h("h1", { className: "pop" }, me.passed != null ? (me.passed ? "Bestanden" : "Nicht bestanden") : v.solo ? "Geschafft!" : me.rank <= 3 ? `Platz ${me.rank}: Gratulation!` : "Fertig!"),
       me.passed != null && h("p", { className: "big" }, `${me.hits} von ${v.total} richtig (${Math.floor((me.hits * 100) / v.total)} %), nötig sind ${v.pass} %`),
-      h("p", { className: me.passed == null ? "big" : "" }, `Platz ${me.rank} von ${v.players.length}`),
+      !v.solo && h("p", { className: me.passed == null ? "big" : "" }, `Platz ${me.rank} von ${v.players.length}`),
+      v.solo && me.passed == null && h("p", { className: "big" }, `${me.hits} von ${v.total} richtig`),
       h("p", {}, `${num(me.score)} Punkte`),
       h("button", { onclick: () => form() }, "Neues Spiel"),
     ];

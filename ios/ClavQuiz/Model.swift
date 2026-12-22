@@ -65,6 +65,8 @@ struct GameView: Decodable, Equatable {
     var phase: Phase
     var q: Int
     var total: Int
+    /// Einzelprüfung (LZK): die Person startet und blättert selbst.
+    var solo: Bool?
     /// Bestanden-Grenze in Prozent, nur am Schluss.
     var pass: Int?
     var players: [Entry]

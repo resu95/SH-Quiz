@@ -18,6 +18,9 @@ class Session {
     var deadline = Date.distantPast
 
     var isPractice: Bool { false }
+    /// Üben oder Einzelprüfung: kein gemeinsamer Bildschirm, die Person schaltet selbst weiter.
+    var selfPaced: Bool { isPractice || view?.solo == true }
+    func start() {}
     func answer(_ value: Double) {}
     func next() {}
     func close() {}
@@ -116,9 +119,14 @@ final class OnlineSession: Session {
         String(decoding: (try? JSONSerialization.data(withJSONObject: object)) ?? Data(), as: UTF8.self)
     }
 
-    override func answer(_ value: Double) {
-        Task { try? await task?.send(.string(Self.json(["type": "answer", "value": value]))) }
+    private func send(_ message: [String: Any]) {
+        Task { try? await task?.send(.string(Self.json(message))) }
     }
+
+    override func answer(_ value: Double) { send(["type": "answer", "value": value]) }
+    // Der Server nimmt Start und Weiter von Spielenden nur in einer Einzelprüfung an.
+    override func start() { send(["type": "start"]) }
+    override func next() { send(["type": "next"]) }
 
     override func close() {
         loop?.cancel()

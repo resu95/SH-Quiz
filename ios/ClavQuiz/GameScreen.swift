@@ -96,11 +96,15 @@ struct GameScreen: View {
         switch view.phase {
         case .lobby:
             Spacer()
-            title("Du bist dabei!")
+            title(view.solo == true ? view.title : "Du bist dabei!")
             Text(view.me?.name ?? "").font(.clav(.title, weight: .bold))
-            Text("Gleich geht es los. Schau auf den grossen Bildschirm.").foregroundStyle(Color.soft)
+            Text(view.solo == true ? "\(view.total) Fragen, ein Versuch. Jede Frage hat eine Zeitgrenze. Starte, wenn du bereit bist." : "Gleich geht es los. Schau auf den grossen Bildschirm.")
+                .foregroundStyle(Color.soft)
             Spacer()
             Spacer()
+            if view.solo == true {
+                Button("Starten") { session.start() }.buttonStyle(ClavButton())
+            }
         case .question:
             if let question = view.question {
                 if !isOpen {
@@ -132,9 +136,9 @@ struct GameScreen: View {
                 Text("\(hits) von \(view.total) richtig (\(hits * 100 / max(view.total, 1)) %)").font(.clav(.title2, weight: .bold))
                 Text("Nötig sind \(pass) %").foregroundStyle(Color.soft)
             } else {
-                title(session.isPractice ? "Geschafft!" : (view.me?.rank ?? 9) <= 3 ? "Platz \(view.me?.rank ?? 0): Gratulation!" : "Fertig!")
+                title(session.selfPaced ? "Geschafft!" : (view.me?.rank ?? 9) <= 3 ? "Platz \(view.me?.rank ?? 0): Gratulation!" : "Fertig!")
             }
-            if !session.isPractice {
+            if !session.selfPaced {
                 Text("Platz \(view.me?.rank ?? 0) von \(view.players.count)").font(.clav(.title, weight: .bold))
             }
             Text("\(formatted(view.me?.score ?? 0)) Punkte").font(.clav(.title2, weight: .bold))
@@ -179,7 +183,7 @@ struct GameScreen: View {
             if me.streak >= 2 {
                 Pill(text: "\(me.streak) Treffer in Folge: Bonus!", sun: true)
             }
-            if !session.isPractice {
+            if !session.selfPaced {
                 Text("Platz \(me.rank) von \(view.players.count)")
                 if let moved = me.moved, moved != 0 {
                     let places = abs(moved) == 1 ? "1 Platz" : "\(abs(moved)) Plätze"
@@ -189,7 +193,7 @@ struct GameScreen: View {
             }
             Spacer()
             Spacer()
-            if session.isPractice {
+            if session.selfPaced {
                 Button(view.q + 1 < view.total ? "Weiter" : "Ergebnis zeigen") { session.next() }
                     .buttonStyle(ClavButton())
             }

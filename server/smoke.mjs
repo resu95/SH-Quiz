@@ -158,6 +158,30 @@ await login({ name: "Smoke-Dora", teamPin: "0000", setPin: true, startCode: dora
 // Dieselbe Person von einem zweiten Gerät: gleiche Identität, kein zweiter Eintrag.
 const second = client(tg.pin, { id: crypto.randomUUID(), name: "Smoke-Dora", teamPin: "4711" });
 await second.until((c) => c.view?.me?.name === "Smoke-Dora" && c.view.players.length === 1);
+// LZK: Einzelprüfung nur für Dora. Sie startet und blättert selbst, die Leitung sieht das Resultat.
+assert.equal((await api("games", { method: "POST", body: JSON.stringify({ quizId, exam: "Niemand" }) })).status, 400);
+const lzk = await json("games", { method: "POST", body: JSON.stringify({ quizId, exam: "Smoke-Dora" }) });
+const outsider = client(lzk.pin, { id: crypto.randomUUID(), name: "Smoke-Emil", teamPin: "4711" });
+await outsider.until((c) => c.error?.includes("Team-Runde"));
+const dora2 = client(lzk.pin, { id: crypto.randomUUID(), name: "Smoke-Dora", teamPin: "4711" });
+await dora2.until((c) => c.view?.solo && c.view.phase === "lobby");
+dora2.send({ type: "start" });
+await opened(dora2, 0);
+dora2.send({ type: "answer", value: 1 });
+await dora2.until((c) => c.view.phase === "reveal");
+dora2.send({ type: "next" });
+await opened(dora2, 1);
+dora2.send({ type: "answer", value: 50 });
+await dora2.until((c) => c.view.phase === "reveal" && c.view.q === 1);
+dora2.send({ type: "next" });
+await dora2.until((c) => c.view.phase === "end");
+assert.deepEqual([dora2.view.me.hits, dora2.view.me.passed], [1, false], "eine von zwei richtig reicht nicht für 70 %");
+const examResult = (await json("results")).find((r) => r.id.endsWith(lzk.pin));
+assert.deepEqual([examResult.exam, examResult.done, examResult.name, examResult.hits, examResult.total, examResult.pass], [true, true, "Smoke-Dora", 1, 2, 70]);
+assert.equal((await json("results/" + encodeURIComponent(examResult.id))).players[0].hits, 1);
+await api("results/" + encodeURIComponent(examResult.id), { method: "DELETE" });
+for (const c of [outsider, dora2]) c.close();
+
 // Zurücksetzen durch die Leitung: die alte PIN gilt nicht mehr, die Person wählt mit einem neuen Startcode neu.
 const fresh = (await json("team/" + encodeURIComponent("Smoke-Dora"), { method: "DELETE" })).find((m) => m.name === "Smoke-Dora").start;
 assert.notEqual(fresh, dora.start);
@@ -184,4 +208,4 @@ await api("team", { method: "PUT", body: JSON.stringify(before) });
 
 await api("quizzes/" + quizId, { method: "DELETE" });
 for (const c of [ghost, intruder, host, anna, ben, twin, carl, member, second, thost, late, ...tries]) c.close();
-console.log("ok: Runde, Entfernen, Team-Runde mit PIN und Abbruch durchgespielt");
+console.log("ok: Runde, Entfernen, Team-Runde mit PIN, LZK und Abbruch durchgespielt");
