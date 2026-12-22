@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Erzeugt alle Logo-Dateien von Clav Quiz in svg/. Die Geometrie steht nur hier; nach Änderungen neu ausführen."""
 import pathlib
+import xml.etree.ElementTree as ET
 
 INK, BRASS, SLATE, KALK = "#15191C", "#C29A3E", "#33434A", "#F4F0E8"
 OUT = pathlib.Path(__file__).parent / "svg"
@@ -63,5 +64,6 @@ FILES = {
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     for name, content in FILES.items():
+        ET.fromstring(content)  # Selbstprüfung: jede Datei muss gültiges XML sein
         (OUT / f"{name}.svg").write_text(content)
     print(f"{len(FILES)} Dateien in {OUT}")

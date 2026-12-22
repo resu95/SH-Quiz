@@ -1,9 +1,11 @@
-/* Clav-Design: Tinte als Grund, Kalk für Karten, Messing sparsam für das Wichtigste. Linien statt Schatten, Ecken 8 px.
-   Die Variablen heissen noch wie im alten Look (--navy, --sun), tragen aber die Clav-Farben. */
+/* Outfit und Inter liegen bei (SIL Open Font License, siehe fonts/OFL-*.txt): variable Schnitte, nur lateinische Zeichen. */
+@font-face { font-family: "Outfit"; src: url("/fonts/outfit.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("/fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+/* Clav-Design: Tinte als Grund, Kalk für Karten, Messing sparsam für das Wichtigste. Linien statt Schatten, Ecken 8 px. */
 :root {
-  --navy: #15191c;
   --ink: #15191c;
-  --sun: #c29a3e;
+  --brass: #c29a3e;
   --kalk: #f4f0e8;
   --slate: #33434a;
   --lake: #2f6f78;
@@ -14,18 +16,17 @@
   --soft: #9aa7ab;
   --line: #2c363b;
   --focus: #f4f0e8;
-  /* shortcut: Outfit und Inter werden nur genutzt, wenn sie auf dem Gerät installiert sind; für überall gleiche Schrift die Dateien selbst ausliefern. */
   --display: "Outfit", system-ui, sans-serif;
   font: 17px/1.45 "Inter", system-ui, sans-serif;
   color: var(--kalk);
-  background: var(--navy);
+  background: var(--ink);
   transition: background 0.3s;
 }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100dvh; }
 main { max-width: 34rem; margin: 0 auto; padding: 1.25rem; }
 .host main { max-width: 66rem; }
-h1, h2, h3, .big, .pin, .count, .brand { font-family: var(--display); letter-spacing: -0.01em; }
+h1, h2, h3, .big, .pin, .count { font-family: var(--display); letter-spacing: -0.01em; }
 h1 { font-size: clamp(1.7rem, 4vw, 2.8rem); font-weight: 700; line-height: 1.15; margin: 0.4em 0; text-wrap: balance; }
 h2 { font-size: 1.3rem; font-weight: 700; margin: 0 0 0.5em; }
 h3 { font-size: 1.15rem; font-weight: 700; margin: 0; overflow-wrap: anywhere; }
@@ -36,9 +37,9 @@ code { font: 700 1em ui-monospace, monospace; letter-spacing: 0.1em; background:
 .brand { margin: 0.5rem 0 1rem; line-height: 0; }
 .brand img { height: 2.4rem; width: auto; max-height: none; margin: 0; border-radius: 0; }
 .tag, .pill { display: inline-block; border-radius: 0.5rem; font-weight: 700; }
-.tag { background: var(--sun); color: var(--ink); font-size: 0.8rem; padding: 0.1rem 0.6rem; margin-left: 0.5rem; }
+.tag { background: var(--brass); color: var(--ink); font-size: 0.8rem; padding: 0.1rem 0.6rem; margin-left: 0.5rem; }
 .pill { border: 1px solid var(--line); padding: 0.25rem 0.8rem; }
-.pill.sun { background: var(--sun); border-color: var(--sun); color: var(--ink); }
+.pill.sun { background: var(--brass); border-color: var(--brass); color: var(--ink); }
 
 /* Karten */
 .card, .panel, main > form {
@@ -51,7 +52,7 @@ code { font: 700 1em ui-monospace, monospace; letter-spacing: 0.1em; background:
 /* Schaltflächen: flach, Farbe über --face, Schrift über --text */
 input, select, textarea, button, summary { font: inherit; color: inherit; }
 button, .menu summary {
-  --face: var(--sun); --text: var(--ink);
+  --face: var(--brass); --text: var(--ink);
   background: var(--face); color: var(--text); border: 0; border-radius: 0.5rem; padding: 0.7rem 1.2rem; font-weight: 600;
   cursor: pointer; transition: transform 0.08s, filter 0.15s;
 }
@@ -84,7 +85,7 @@ input, select, textarea {
 input:focus, select:focus, textarea:focus { border-color: var(--lake); }
 input[type="radio"], input[type="checkbox"] { width: 1.5rem; height: 1.5rem; flex: none; accent-color: var(--good); }
 output.guess { display: block; text-align: center; font-family: var(--display); font-size: 2.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-input[type="range"] { width: 100%; height: 2.75rem; padding: 0; border: 0; background: none; accent-color: var(--sun); }
+input[type="range"] { width: 100%; height: 2.75rem; padding: 0; border: 0; background: none; accent-color: var(--brass); }
 .ends { display: flex; justify-content: space-between; margin: -0.5rem 0 1rem; color: var(--soft); font-weight: 700; font-size: 0.9rem; }
 label.check { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; }
 input[type="file"] { padding: 0.45rem; font-size: 0.85rem; }
@@ -133,10 +134,10 @@ th { font-size: 0.85rem; color: var(--soft); }
 .big { font-size: clamp(1.6rem, 5vw, 2.6rem); font-weight: 700; line-height: 1.15; }
 .timer { display: flex; align-items: center; gap: 0.75rem; margin: 0.9rem 0; }
 .bar { flex: 1; height: 0.6rem; background: var(--line); border-radius: 1rem; overflow: hidden; }
-.bar div { height: 100%; background: var(--sun); border-radius: 1rem; }
+.bar div { height: 100%; background: var(--brass); border-radius: 1rem; }
 .count { font-weight: 700; font-variant-numeric: tabular-nums; }
-.timer .count { flex: none; min-width: 2.8rem; height: 2.8rem; padding: 0 0.5rem; display: grid; place-items: center; border-radius: 0.5rem; background: var(--sun); color: var(--ink); font-size: 1.2rem; }
-.count.huge { display: block; text-align: center; font-size: clamp(5rem, 22vw, 11rem); line-height: 1.1; color: var(--sun); }
+.timer .count { flex: none; min-width: 2.8rem; height: 2.8rem; padding: 0 0.5rem; display: grid; place-items: center; border-radius: 0.5rem; background: var(--brass); color: var(--ink); font-size: 1.2rem; }
+.count.huge { display: block; text-align: center; font-size: clamp(5rem, 22vw, 11rem); line-height: 1.1; color: var(--brass); }
 
 .options { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; margin: 1rem 0 1.25rem; animation: in 0.25s ease-out; }
 .opt {
@@ -147,7 +148,7 @@ th { font-size: 0.85rem; color: var(--soft); }
 .opt b { flex: none; width: 2.2rem; height: 2.2rem; display: grid; place-items: center; border-radius: 0.4rem; background: #ffffffe6; color: var(--ink); font-size: 1.1rem; font-family: var(--display); }
 .opt span { margin-left: auto; font-size: 1.3em; white-space: nowrap; }
 /* Messing, Bergsee, Ziegel, Schiefer. Ziegel ergänzt die Clav-Palette, weil vier Antworten vier Farben brauchen. */
-.o0 { --face: var(--sun); --text: var(--ink); }
+.o0 { --face: var(--brass); --text: var(--ink); }
 .o1 { --face: var(--lake); }
 .o2 { --face: var(--brick); }
 .o3 { --face: var(--slate); box-shadow: inset 0 0 0 1px #4a5d66; }
@@ -189,7 +190,7 @@ a.admin:hover { background: #ffffff14; }
 /* Lobby auf Tinte: Messing ist nur auf dunklem Grund gut lesbar. Der QR-Code bleibt auf hellem Feld. */
 .join.card { --soft: #9aa7ab; --line: #2c363b; background: none; color: var(--kalk); border: 1px solid var(--line); }
 .qr { width: min(15rem, 60vw); height: auto; image-rendering: pixelated; border-radius: 0.5rem; }
-.pin { font-size: clamp(3.2rem, 9vw, 6rem); margin: 0; font-weight: 700; letter-spacing: 0.06em; line-height: 1.1; color: var(--sun); font-variant-numeric: tabular-nums; }
+.pin { font-size: clamp(3.2rem, 9vw, 6rem); margin: 0; font-weight: 700; letter-spacing: 0.06em; line-height: 1.1; color: var(--brass); font-variant-numeric: tabular-nums; }
 .names { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: center; align-items: center; min-height: 3rem; }
 .names li { animation: pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }
 .names button { --face: transparent; --text: var(--kalk); border: 1px solid var(--line); padding: 0.35rem 1rem; }
@@ -206,7 +207,7 @@ a.admin:hover { background: #ffffff14; }
 }
 .podium strong { font-size: clamp(1rem, 2.5vw, 1.5rem); }
 .podium b { font-size: 2.8rem; line-height: 1; }
-.podium .p1 { order: 2; min-height: 15rem; background: var(--sun); animation-delay: 0.8s; }
+.podium .p1 { order: 2; min-height: 15rem; background: var(--brass); animation-delay: 0.8s; }
 .podium .p2 { order: 1; min-height: 11.5rem; animation-delay: 0.4s; }
 .podium .p3 { order: 3; min-height: 9rem; }
 .actions { display: flex; flex-direction: column; align-items: center; gap: 1.25rem; margin: 1.5rem 0 1rem; }

@@ -23,7 +23,7 @@ struct GameScreen: View {
             }
             if let error = session.error {
                 Text(error)
-                    .font(.system(.subheadline, weight: .bold))
+                    .font(.clav(.subheadline, weight: .bold))
                     .foregroundStyle(Color(hex: 0xffb8c1))
             }
         }
@@ -69,7 +69,7 @@ struct GameScreen: View {
                 if view == nil || view?.phase == .end { leave() } else { confirmLeave = true }
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(.subheadline, weight: .bold))
+                    .font(.clav(.subheadline, weight: .bold))
                     .frame(minWidth: 44, minHeight: 44)
                     .background(.white.opacity(0.14), in: Circle())
             }
@@ -79,7 +79,7 @@ struct GameScreen: View {
 
     /// Bei der Auflösung färbt sich der ganze Bildschirm.
     private func mood(_ view: GameView?) -> Color {
-        guard let view, view.phase == .reveal, let hit = hit(view) else { return .navy }
+        guard let view, view.phase == .reveal, let hit = hit(view) else { return .ink }
         return hit ? .good : .bad
     }
 
@@ -97,7 +97,7 @@ struct GameScreen: View {
         case .lobby:
             Spacer()
             title("Du bist dabei!")
-            Text(view.me?.name ?? "").font(.system(.title, weight: .bold))
+            Text(view.me?.name ?? "").font(.clav(.title, weight: .bold))
             Text("Gleich geht es los. Schau auf den grossen Bildschirm.").foregroundStyle(Color.soft)
             Spacer()
             Spacer()
@@ -108,7 +108,7 @@ struct GameScreen: View {
                 } else if let answer = view.me?.answer {
                     Spacer()
                     title("Antwort gesendet")
-                    Text(question.answerText(answer)).font(.system(.title2, weight: .bold))
+                    Text(question.answerText(answer)).font(.clav(.title2, weight: .bold))
                     Text(session.isPractice ? "Einen Moment …" : "Warte auf die Auflösung …").foregroundStyle(Color.soft)
                     Spacer()
                     Spacer()
@@ -124,9 +124,9 @@ struct GameScreen: View {
             Spacer()
             title(session.isPractice ? "Geschafft!" : (view.me?.rank ?? 9) <= 3 ? "Platz \(view.me?.rank ?? 0): Gratulation!" : "Fertig!")
             if !session.isPractice {
-                Text("Platz \(view.me?.rank ?? 0) von \(view.players.count)").font(.system(.title, weight: .bold))
+                Text("Platz \(view.me?.rank ?? 0) von \(view.players.count)").font(.clav(.title, weight: .bold))
             }
-            Text("\(formatted(view.me?.score ?? 0)) Punkte").font(.system(.title2, weight: .bold))
+            Text("\(formatted(view.me?.score ?? 0)) Punkte").font(.clav(.title2, weight: .bold))
             Spacer()
             Button("Fertig", action: leave).buttonStyle(ClavButton())
         }
@@ -134,7 +134,7 @@ struct GameScreen: View {
 
     private func title(_ text: String) -> some View {
         Text(text)
-            .font(.system(.largeTitle, weight: .bold))
+            .font(.clav(.largeTitle, weight: .bold))
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -146,8 +146,8 @@ struct GameScreen: View {
             Spacer()
             if let hit {
                 Image(systemName: hit ? "checkmark" : "xmark")
-                    .font(.system(size: 44, weight: .bold))
-                    .foregroundStyle(Color.navy)
+                    .font(.clav(size: 44, weight: .bold))
+                    .foregroundStyle(Color.ink)
                     .frame(width: 96, height: 96)
                     .background(Color.kalk, in: Circle())
                     .accessibilityHidden(true)
@@ -162,9 +162,9 @@ struct GameScreen: View {
             }
             // Wer falsch lag oder nichts gesagt hat, sieht die richtige Antwort.
             if hit != true, question.type == "choice" || me.answer == nil {
-                Text("Richtig wäre: \(question.answerText(correct))").font(.system(.title3, weight: .bold))
+                Text("Richtig wäre: \(question.answerText(correct))").font(.clav(.title3, weight: .bold))
             }
-            Text("+\(formatted(me.points ?? 0)) Punkte").font(.system(.title, weight: .bold))
+            Text("+\(formatted(me.points ?? 0)) Punkte").font(.clav(.title, weight: .bold))
             if me.streak >= 2 {
                 Pill(text: "\(me.streak) Treffer in Folge: Bonus!", sun: true)
             }
@@ -196,20 +196,20 @@ private struct Lead: View {
     var body: some View {
         Text("Frage \(number) von \(total)").foregroundStyle(Color.soft)
         Label(question.kindLabel, systemImage: question.kindSymbol)
-            .font(.system(.headline, weight: .bold))
+            .font(.clav(.headline, weight: .bold))
             .padding(.vertical, 8)
             .padding(.horizontal, 16)
-            .foregroundStyle(Color.navy)
-            .background(Color.sun, in: RoundedRectangle(cornerRadius: 8))
+            .foregroundStyle(Color.ink)
+            .background(Color.brass, in: RoundedRectangle(cornerRadius: 8))
         Text(question.text)
-            .font(.system(.title2, weight: .bold))
+            .font(.clav(.title2, weight: .bold))
             .minimumScaleFactor(0.7)
         // Nur die Zahl hängt an der Uhr, der Rest des Bildschirms wird nicht mitgezeichnet.
         TimelineView(.periodic(from: .now, by: 0.2)) { context in
             let seconds = max(1, Int(opensAt.timeIntervalSince(context.date).rounded(.up)))
             Text("\(seconds)")
-                .font(.system(size: 130, weight: .bold).monospacedDigit())
-                .foregroundStyle(Color.sun)
+                .font(.clav(size: 130, weight: .bold).monospacedDigit())
+                .foregroundStyle(Color.brass)
                 .contentTransition(.numericText(countsDown: true))
                 .animation(.snappy, value: seconds)
                 .accessibilityLabel("Start in \(seconds) Sekunden")
@@ -229,15 +229,15 @@ private struct TimerBar: View {
             let whole = Int(left.rounded(.up))
             HStack(spacing: 12) {
                 ProgressView(value: min(1, left / Double(seconds)))
-                    .tint(left <= 5 ? Color(hex: 0xd9705a) : Color.sun)
+                    .tint(left <= 5 ? Color(hex: 0xd9705a) : Color.brass)
                     .scaleEffect(y: 2.5)
                     .animation(.linear(duration: 0.2), value: left)
                     .accessibilityHidden(true)
                 Text("\(whole)")
-                    .font(.system(.headline, weight: .bold).monospacedDigit())
-                    .foregroundStyle(Color.navy)
+                    .font(.clav(.headline, weight: .bold).monospacedDigit())
+                    .foregroundStyle(Color.ink)
                     .frame(minWidth: 44, minHeight: 44)
-                    .background(Color.sun, in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color.brass, in: RoundedRectangle(cornerRadius: 8))
                     .accessibilityLabel("Noch \(whole) Sekunden")
             }
         }
@@ -263,7 +263,7 @@ private struct OpenQuestion: View {
     var body: some View {
         TimerBar(deadline: deadline, seconds: question.seconds)
         Text(question.text)
-            .font(.system(.title3, weight: .bold))
+            .font(.clav(.title3, weight: .bold))
             .minimumScaleFactor(0.7)
         if let image = question.image {
             AsyncImage(url: URL(string: image, relativeTo: Server.base)) { loaded in
@@ -300,7 +300,7 @@ private struct OpenQuestion: View {
             } label: {
                 HStack(spacing: 12) {
                     Text(Tile.letters[slot])
-                        .foregroundStyle(Color.navy)
+                        .foregroundStyle(Color.ink)
                         .frame(width: badge, height: badge)
                         .background(.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 6))
                     Text(option.text).multilineTextAlignment(.leading)
@@ -317,7 +317,7 @@ private struct OpenQuestion: View {
         let step = question.step
         Spacer()
         Text(question.answerText(slider))
-            .font(.system(size: 56, weight: .bold).monospacedDigit())
+            .font(.clav(size: 56, weight: .bold).monospacedDigit())
             .minimumScaleFactor(0.5)
             .lineLimit(1)
             .contentTransition(.numericText(value: slider))
@@ -327,7 +327,7 @@ private struct OpenQuestion: View {
             nudge("minus", by: -step, in: range)
             VStack(spacing: 2) {
                 Slider(value: $slider, in: range, step: step)
-                    .tint(Color.sun)
+                    .tint(Color.brass)
                     // Eigenes Element: sonst liest VoiceOver den Anteil (0,5) statt der Schätzung vor.
                     .accessibilityElement()
                     .accessibilityLabel("Deine Schätzung")
@@ -341,7 +341,7 @@ private struct OpenQuestion: View {
                     Spacer()
                     Text(formatted(range.upperBound))
                 }
-                .font(.system(.footnote, weight: .bold))
+                .font(.clav(.footnote, weight: .bold))
                 .foregroundStyle(Color.soft)
                 .accessibilityHidden(true)
             }
@@ -361,7 +361,7 @@ private struct OpenQuestion: View {
             slider = min(range.upperBound, max(range.lowerBound, slider + delta))
         } label: {
             Image(systemName: symbol)
-                .font(.system(.headline, weight: .bold))
+                .font(.clav(.headline, weight: .bold))
                 .frame(width: 48, height: 48)
                 .background(.white.opacity(0.14), in: Circle())
         }
@@ -375,10 +375,10 @@ private struct OpenQuestion: View {
         TextField(question.unit.flatMap { $0.isEmpty ? nil : "Schätzung in \($0)" } ?? "Deine Schätzung", text: $guess)
             .keyboardType(.decimalPad)
             .focused($typing)
-            .font(.system(.largeTitle, weight: .bold))
+            .font(.clav(.largeTitle, weight: .bold))
             .multilineTextAlignment(.center)
             .padding(12)
-            .foregroundStyle(Color.navy)
+            .foregroundStyle(Color.ink)
             .background(Color.kalk, in: RoundedRectangle(cornerRadius: 10))
             .environment(\.colorScheme, .light)
             .onAppear { typing = true }

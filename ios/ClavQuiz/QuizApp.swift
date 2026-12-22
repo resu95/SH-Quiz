@@ -24,7 +24,7 @@ struct RootView: View {
                 StartScreen(pin: $pin, needsTeamCode: $needsTeamCode, message: $message) { session = $0 }
             }
         }
-        .font(.system(.body))
+        .font(.clav(.body))
         // Der Server hat das Spiel beendet oder den Beitritt abgelehnt: zurück zum Start, mit Begründung.
         .onChange(of: session?.closedReason) { _, reason in
             guard let reason else { return }
@@ -63,7 +63,7 @@ struct StartScreen: View {
             }
             .padding(20)
         }
-        .background(Color.navy.ignoresSafeArea())
+        .background(Color.ink.ignoresSafeArea())
         .scrollDismissesKeyboard(.interactively)
         .task {
             // Ohne Internet bleibt einfach die gespeicherte Liste stehen.
@@ -77,7 +77,7 @@ struct StartScreen: View {
             field("Spielcode") {
                 TextField("000000", text: $pin)
                     .keyboardType(.numberPad)
-                    .font(.system(size: 30, weight: .bold).monospacedDigit())
+                    .font(.clav(size: 30, weight: .bold).monospacedDigit())
                     .multilineTextAlignment(.center)
                     .onChange(of: pin) { _, new in
                         pin = String(new.filter(\.isNumber).prefix(6))
@@ -108,13 +108,13 @@ struct StartScreen: View {
             .opacity(canJoin ? 1 : 0.5)
             if let message {
                 Text(message)
-                    .font(.system(.subheadline, weight: .bold))
+                    .font(.clav(.subheadline, weight: .bold))
                     .foregroundStyle(Color.bad)
             }
         }
         .padding(18)
         .background(Color.kalk, in: RoundedRectangle(cornerRadius: 12))
-        .foregroundStyle(Color.navy)
+        .foregroundStyle(Color.ink)
         .environment(\.colorScheme, .light)
     }
 
@@ -126,7 +126,7 @@ struct StartScreen: View {
 
     private func field(_ label: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.system(.subheadline, weight: .bold))
+            Text(label).font(.clav(.subheadline, weight: .bold))
             content()
                 .padding(.vertical, 10)
                 .padding(.horizontal, 12)
@@ -139,7 +139,7 @@ struct StartScreen: View {
     private var practiceList: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Üben ohne Internet")
-                .font(.system(.title2, weight: .bold))
+                .font(.clav(.title2, weight: .bold))
                 .foregroundStyle(Color.kalk)
                 .accessibilityAddTraits(.isHeader)
             if quizzes.isEmpty {
@@ -160,7 +160,7 @@ struct StartScreen: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(quiz.title)
                             Text(quiz.count == 1 ? "1 Frage" : "\(quiz.count) Fragen")
-                                .font(.system(.footnote, weight: .semibold))
+                                .font(.clav(.footnote, weight: .semibold))
                                 .foregroundStyle(Color.cardSoft)
                         }
                         Spacer()

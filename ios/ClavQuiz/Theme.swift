@@ -1,40 +1,58 @@
 import SwiftUI
 
 // Clav-Design, dieselben Farben wie im Web (server/public/style.css): Tinte als Grund, Kalk für Karten, Messing sparsam.
-// Die Namen navy und sun stammen aus dem alten Look und tragen jetzt Tinte und Messing.
 extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xff) / 255, green: Double((hex >> 8) & 0xff) / 255, blue: Double(hex & 0xff) / 255)
     }
 
-    static let navy = Color(hex: 0x15191c)
-    static let sun = Color(hex: 0xc29a3e)
+    static let ink = Color(hex: 0x15191c)
+    static let brass = Color(hex: 0xc29a3e)
     static let kalk = Color(hex: 0xf4f0e8)
     static let good = Color(hex: 0x1f6b3a)
     static let bad = Color(hex: 0x8e2f2a)
     static let soft = Color(hex: 0x9aa7ab)
     static let cardSoft = Color(hex: 0x5b6367)
     static let quiet = Color(hex: 0xe6e0d4)
-    static let line = Color(hex: 0x2c363b)
     static let cardLine = Color(hex: 0xc9c3b6)
+}
+
+extension Font {
+    /// Outfit für Titel, Inter für Text. Beide wachsen mit der Schriftgrösse, die am Gerät eingestellt ist.
+    static func clav(_ style: TextStyle, weight: Weight = .regular) -> Font {
+        let (name, size): (String, CGFloat) = switch style {
+        case .largeTitle: ("Outfit", 34)
+        case .title: ("Outfit", 28)
+        case .title2: ("Outfit", 22)
+        case .title3: ("Outfit", 20)
+        case .subheadline: ("Inter", 15)
+        case .footnote: ("Inter", 13)
+        default: ("Inter", 17)
+        }
+        return .custom(name, size: size, relativeTo: style).weight(weight)
+    }
+
+    static func clav(size: CGFloat, weight: Weight) -> Font {
+        .custom("Outfit", fixedSize: size).weight(weight)
+    }
 }
 
 enum Tile {
     // Messing, Bergsee, Ziegel, Schiefer. Ziegel ergänzt die Clav-Palette, weil vier Antworten vier Farben brauchen.
-    static let faces = [Color.sun, Color(hex: 0x2f6f78), Color(hex: 0xa6523a), Color(hex: 0x33434a)]
-    static let texts = [Color.navy, .white, .white, .white]
+    static let faces = [Color.brass, Color(hex: 0x2f6f78), Color(hex: 0xa6523a), Color(hex: 0x33434a)]
+    static let texts = [Color.ink, .white, .white, .white]
     static let letters = ["A", "B", "C", "D"]
 }
 
 /// Flacher Knopf, der beim Drücken sofort leicht nachgibt.
 struct ClavButton: ButtonStyle {
-    var face = Color.sun
-    var text = Color.navy
+    var face = Color.brass
+    var text = Color.ink
     var tall = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(.title3, weight: .semibold))
+            .font(.clav(.title3, weight: .semibold))
             .foregroundStyle(text)
             .padding(.vertical, 15)
             .padding(.horizontal, 18)
@@ -53,12 +71,12 @@ struct Pill: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 8)
         Text(text)
-            .font(.system(.subheadline, weight: .semibold))
+            .font(.clav(.subheadline, weight: .semibold))
             .lineLimit(1)
             .padding(.vertical, 6)
             .padding(.horizontal, 12)
-            .foregroundStyle(sun ? Color.navy : Color.kalk)
-            .background(sun ? Color.sun : .clear, in: shape)
+            .foregroundStyle(sun ? Color.ink : Color.kalk)
+            .background(sun ? Color.brass : .clear, in: shape)
             .overlay(shape.strokeBorder(sun ? Color.clear : Color.kalk.opacity(0.3)))
     }
 }
