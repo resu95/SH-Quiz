@@ -10,7 +10,9 @@ class Session {
     var error: String?
     /// Gesetzt, sobald das Spiel für dieses Gerät vorbei ist; die App geht dann zum Start zurück.
     var closedReason: String?
-    var needsTeamCode = false
+    var needsTeamPin = false
+    /// Erstes Anmelden im Team: die PIN wird gewählt und bestätigt.
+    var needsNewPin = false
     /// Ab wann die aktuelle Frage offen ist und wann ihre Zeit abläuft.
     var opensAt = Date.distantPast
     var deadline = Date.distantPast
@@ -38,6 +40,7 @@ final class OnlineSession: Session {
         var error: String?
         var fatal: Bool?
         var team: Bool?
+        var newPin: Bool?
     }
 
     private let pin: String
@@ -46,14 +49,17 @@ final class OnlineSession: Session {
     private var loop: Task<Void, Never>?
     private var joined = false
 
-    init(pin: String, name: String, code: String?) {
+    init(pin: String, name: String, teamPin: String?, setPin: Bool) {
         self.pin = pin
         // Die Geräte-ID ist das Geheimnis, mit dem man nach einem Unterbruch zurück ins Spiel kommt.
         let defaults = UserDefaults.standard
         let id = defaults.string(forKey: "deviceId") ?? UUID().uuidString
         defaults.set(id, forKey: "deviceId")
         var hello: [String: Any] = ["type": "hello", "id": id, "name": name]
-        if let code, !code.isEmpty { hello["code"] = code }
+        if let teamPin {
+            hello["teamPin"] = teamPin
+            hello["setPin"] = setPin
+        }
         self.hello = hello
         super.init()
         loop = Task { await run() }
@@ -92,7 +98,8 @@ final class OnlineSession: Session {
             joined = true
             show(view)
         } else if message.fatal == true || !joined {
-            needsTeamCode = message.team == true
+            needsTeamPin = message.team == true
+            needsNewPin = message.newPin == true
             closedReason = message.error ?? "Verbindung beendet"
             return true
         } else {

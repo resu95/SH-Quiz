@@ -34,24 +34,34 @@ async function isAdmin(req, env) {
   return crypto.subtle.timingSafeEqual(a, b);
 }
 
-const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // ohne 0/O und 1/I
-const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => CODE_CHARS[b % 32]).join("");
+// Team-Mitglieder melden sich mit Name und selbst gewählter PIN an. Abgelegt wird nur der gesalzene Hash, nie die PIN.
+const pinKey = (name) => "pin:" + name.trim().toLowerCase();
+const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+// shortcut: eine vierstellige PIN lässt sich aus dem Hash durchprobieren, wenn jemand den Speicher lesen kann; bei Bedarf längere PIN verlangen.
+async function pinHash(pin, salt) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveBits"]);
+  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 100000 }, key, 256));
+}
+const MAX_FAILS = 5; // falsche PINs pro Name und Spiel
 
-// Bereinigt die Teamliste aus dem Admin: gültige, eindeutige Namen; fehlende Codes werden vergeben.
+// Bereinigt die Teamliste aus dem Admin: gültige, eindeutige Namen.
 function cleanTeam(input) {
   if (!Array.isArray(input) || input.length > 200) throw new Error("Ungültige Teamliste");
   const names = new Set();
-  const codes = new Set();
   return input.map((m) => {
     const name = String(m?.name ?? "").trim();
     if (!name || name.length > 20) throw new Error("Namen brauchen 1 bis 20 Zeichen");
     if (names.has(name.toLowerCase())) throw new Error(`«${name}» gibt es doppelt`);
     names.add(name.toLowerCase());
-    let code = /^[A-Z2-9]{6}$/.test(m.code) && !codes.has(m.code) ? m.code : newCode();
-    while (codes.has(code)) code = newCode();
-    codes.add(code);
-    return { name, code };
+    return { name };
   });
+}
+
+// Teamliste für den Admin: zu jedem Namen nur, ob schon eine PIN gesetzt ist.
+async function teamList(env) {
+  const [team, { keys }] = await Promise.all([env.KV.get("team", "json"), env.KV.list({ prefix: "pin:" })]);
+  const set = new Set(keys.map((k) => k.name));
+  return (team ?? []).map(({ name }) => ({ name, pin: set.has(pinKey(name)) }));
 }
 
 async function list(env, prefix) {
@@ -129,7 +139,7 @@ export default {
     }
 
     if (kind === "team") {
-      if (m === "GET") return Response.json((await env.KV.get("team", "json")) ?? []);
+      if (m === "GET") return Response.json(await teamList(env));
       if (m === "PUT") {
         let team;
         try {
@@ -137,8 +147,17 @@ export default {
         } catch (e) {
           return text(e.message, 400);
         }
+        // Wer aus dem Team fällt, verliert die PIN: ein später neu erfasster Name fängt frisch an.
+        const keep = new Set(team.map((x) => pinKey(x.name)));
+        const { keys } = await env.KV.list({ prefix: "pin:" });
+        await Promise.all(keys.filter((k) => !keep.has(k.name)).map((k) => env.KV.delete(k.name)));
         await env.KV.put("team", JSON.stringify(team));
-        return Response.json(team);
+        return Response.json(await teamList(env));
+      }
+      // PIN zurücksetzen: die Person wählt beim nächsten Anmelden eine neue.
+      if (m === "DELETE" && id) {
+        await env.KV.delete(pinKey(id));
+        return Response.json(await teamList(env));
       }
     }
 
@@ -146,12 +165,12 @@ export default {
       const { quizId, team: teamGame } = await req.json();
       const quiz = await env.KV.get("quiz:" + quizId, "json");
       if (!quiz) return text("Quiz nicht gefunden", 404);
-      // Team-Runde: der Raum kennt nur Code -> Name, Gäste kommen nicht hinein.
+      // Team-Runde: der Raum kennt die Namen, Gäste kommen nicht hinein.
       let team = null;
       if (teamGame) {
         const members = (await env.KV.get("team", "json")) ?? [];
         if (!members.length) return text("Das Team ist noch leer", 400);
-        team = Object.fromEntries(members.map((x) => [x.code, x.name]));
+        team = members.map((x) => x.name);
       }
       for (let i = 0; i < 5; i++) {
         const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, "0");
@@ -224,13 +243,27 @@ export class Room extends DurableObject {
       let name = String(m.name ?? "");
       const team = await this.ctx.storage.get("team");
       if (team) {
-        const code = String(m.code ?? "").trim().toUpperCase();
-        if (!Object.hasOwn(team, code)) {
-          return ws.send(JSON.stringify({ error: "Das ist eine Team-Runde. Gib deinen persönlichen Code ein.", team: true }));
+        const deny = (error, more) => ws.send(JSON.stringify({ error, team: true, ...more }));
+        const key = pinKey(name);
+        const member = team.find((n) => pinKey(n) === key);
+        const pin = String(m.teamPin ?? "");
+        if (!member || !/^\d{4}$/.test(pin)) return deny("Das ist eine Team-Runde. Melde dich mit deinem Namen und deiner PIN an.");
+        const s = this.ctx.storage;
+        const fails = (await s.get("fails:" + key)) ?? 0;
+        if (fails >= MAX_FAILS) return deny("Zu viele falsche PINs. Wende dich an die Leitung.");
+        const saved = await this.env.KV.get(key, "json");
+        if (!saved) {
+          // Erstes Anmelden: erst nach der Bestätigung wird die PIN abgelegt, damit ein Tippfehler niemanden aussperrt.
+          if (m.setPin !== true) return deny("Du meldest dich zum ersten Mal an. Wähle deine PIN und bestätige sie.", { newPin: true });
+          const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+          await this.env.KV.put(key, JSON.stringify({ salt, hash: await pinHash(pin, salt) }));
+        } else if (!crypto.subtle.timingSafeEqual(enc.encode(await pinHash(pin, saved.salt)), enc.encode(saved.hash))) {
+          await s.put("fails:" + key, fails + 1);
+          return deny(`Die PIN stimmt nicht. Noch ${MAX_FAILS - fails - 1} Versuche in diesem Spiel.`);
         }
-        // Der Code ist die Identität: gleiche Person, egal von welchem Gerät.
-        id = "team:" + code;
-        name = team[code];
+        // Der Name ist die Identität: gleiche Person, egal von welchem Gerät.
+        id = "team:" + key;
+        name = member;
       } else if (id.length < 16 || id.length > 64) return;
       await this.step({ type: "join", id, name }, ws, { id });
     } else if (who?.host && (m.type === "start" || m.type === "next")) {

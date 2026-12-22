@@ -8,8 +8,8 @@ let conn;
 let key;
 let waitTimer;
 
-// team: die Runde verlangt den persönlichen Code statt eines freien Namens.
-function form(error, team = false, pinValue) {
+// team: die Runde verlangt Name und PIN aus dem Team. newPin: erstes Anmelden, die PIN wird gewählt und bestätigt.
+function form(error, team = false, pinValue, newPin = false) {
   conn?.close();
   conn = key = null;
   clearTimeout(waitTimer);
@@ -24,9 +24,11 @@ function form(error, team = false, pinValue) {
     autocomplete: "off",
     value: pinValue ?? new URLSearchParams(location.search).get("pin") ?? "",
   });
-  const who = team
-    ? h("input", { className: "pinput", maxLength: 6, required: true, autocomplete: "off", autocapitalize: "characters", value: localStorage.quizCode ?? "" })
-    : h("input", { maxLength: 20, required: true, autocomplete: "nickname" });
+  const who = h("input", { maxLength: 20, required: true, autocomplete: "nickname", value: localStorage.quizName ?? "" });
+  // Die PIN wird nie auf dem Gerät gemerkt, nur für die Dauer des Spiels in diesem Tab.
+  const secret = () => h("input", { className: "pinput", type: "password", inputMode: "numeric", pattern: "\\d{4}", maxLength: 4, required: true, autocomplete: "off" });
+  const teamPin = team && secret();
+  const again = newPin && secret();
   root.replaceChildren(
     brand(),
     h(
@@ -34,34 +36,36 @@ function form(error, team = false, pinValue) {
       {
         onsubmit(e) {
           e.preventDefault();
-          const value = who.value.trim();
-          // Ein gemerkter Code geht immer mit: Team-Geräte kommen so ohne Umweg in Team-Runden.
-          team ? join(pin.value, "", value.toUpperCase()) : join(pin.value, value, localStorage.quizCode);
+          if (again && again.value !== teamPin.value) return form("Die beiden PINs sind nicht gleich.", true, pin.value, true);
+          localStorage.quizName = who.value.trim();
+          join(pin.value, who.value.trim(), teamPin?.value, newPin);
         },
       },
       h("label", {}, "Spielcode", pin),
-      h("label", {}, team ? "Persönlicher Code" : "Dein Name", who),
+      h("label", {}, "Dein Name", who),
+      teamPin && h("label", {}, newPin ? "Neue PIN (4 Ziffern)" : "Deine PIN", teamPin),
+      again && h("label", {}, "PIN wiederholen", again),
+      again && h("p", { className: "hint" }, "Nimm eine PIN, die du sonst nirgends brauchst."),
       h("button", {}, "Mitspielen"),
       error && h("p", { className: "error", role: "alert" }, error),
     ),
     h("a", { className: "admin", href: "/host" }, "Anmelden als Leitung"),
   );
-  (pin.value ? who : pin).focus();
+  (!pin.value ? pin : team && who.value ? teamPin : who).focus();
 }
 
-function join(pin, name, code) {
-  sessionStorage.quizGame = JSON.stringify({ pin, name, code });
+function join(pin, name, teamPin, setPin) {
+  sessionStorage.quizGame = JSON.stringify({ pin, name, teamPin });
   let joined = false;
   root.replaceChildren(h("p", {}, "Verbinde …"));
   conn = connect(
     pin,
-    { id, name, code },
+    { id, name, teamPin, setPin },
     (view) => {
-      if (!joined && code && view.me?.name !== name) localStorage.quizCode = code; // Code hat gepasst
       joined = true;
       show(view);
     },
-    (error, fatal, m) => (joined && !fatal ? (status.textContent = error) : form(error, m.team, m.team ? pin : undefined)),
+    (error, fatal, m) => (joined && !fatal ? (status.textContent = error) : form(error, m.team, m.team ? pin : undefined, m.newPin)),
   );
 }
 
@@ -157,4 +161,4 @@ function show(v) {
 }
 
 const saved = JSON.parse(sessionStorage.quizGame ?? "null");
-saved ? join(saved.pin, saved.name, saved.code) : form();
+saved ? join(saved.pin, saved.name, saved.teamPin) : form();

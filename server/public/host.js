@@ -151,7 +151,7 @@ async function home() {
       h(
         "div",
         { className: "panel" },
-        h("p", { className: "hint" }, "In einer Team-Runde melden sich Mitarbeitende mit ihrem persönlichen Code an. So gehören die Ergebnisse über alle Runden derselben Person."),
+        h("p", { className: "hint" }, "In einer Team-Runde melden sich Mitarbeitende mit ihrem Namen und einer PIN an, die sie beim ersten Mal selbst wählen. So gehören die Ergebnisse über alle Runden derselben Person."),
         h(
           "ul",
           { className: "list" },
@@ -159,7 +159,17 @@ async function home() {
             h(
               "li",
               {},
-              h("span", {}, h("strong", {}, m.name), " · Code ", h("code", {}, m.code)),
+              h("span", {}, h("strong", {}, m.name), h("span", { className: "hint" }, m.pin ? " · PIN gesetzt" : " · noch keine PIN")),
+              m.pin &&
+                btn(
+                  "PIN zurücksetzen",
+                  async () => {
+                    if (!confirm(`PIN von ${m.name} zurücksetzen? ${m.name} wählt beim nächsten Anmelden eine neue.`)) return;
+                    await api("team/" + encodeURIComponent(m.name), { method: "DELETE" });
+                    await home();
+                  },
+                  "quiet small",
+                ),
               btn("Entfernen", () => confirm(`${m.name} aus dem Team entfernen?`) && saveTeam(team.filter((x) => x !== m)), "quiet small danger"),
             ),
           ),

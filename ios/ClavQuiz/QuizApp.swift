@@ -13,7 +13,8 @@ struct QuizApp: App {
 struct RootView: View {
     @State private var session: Session?
     @State private var pin = ""
-    @State private var needsTeamCode = false
+    @State private var needsTeamPin = false
+    @State private var needsNewPin = false
     @State private var message: String?
 
     var body: some View {
@@ -21,14 +22,15 @@ struct RootView: View {
             if let session {
                 GameScreen(session: session, leave: { leave(nil) })
             } else {
-                StartScreen(pin: $pin, needsTeamCode: $needsTeamCode, message: $message) { session = $0 }
+                StartScreen(pin: $pin, needsTeamPin: $needsTeamPin, needsNewPin: $needsNewPin, message: $message) { session = $0 }
             }
         }
         .font(.clav(.body))
         // Der Server hat das Spiel beendet oder den Beitritt abgelehnt: zurück zum Start, mit Begründung.
         .onChange(of: session?.closedReason) { _, reason in
             guard let reason else { return }
-            needsTeamCode = session?.needsTeamCode ?? false
+            needsTeamPin = session?.needsTeamPin ?? false
+            needsNewPin = session?.needsNewPin ?? false
             leave(reason)
         }
     }
@@ -42,16 +44,20 @@ struct RootView: View {
 
 struct StartScreen: View {
     @Binding var pin: String
-    @Binding var needsTeamCode: Bool
+    @Binding var needsTeamPin: Bool
+    @Binding var needsNewPin: Bool
     @Binding var message: String?
     let start: (Session) -> Void
 
     @AppStorage("name") private var name = ""
-    @AppStorage("teamCode") private var teamCode = ""
+    // Die PIN wird nie auf dem Gerät gemerkt.
+    @State private var teamPin = ""
+    @State private var pinAgain = ""
     @State private var quizzes = PracticeStore.saved()
 
     private var canJoin: Bool {
-        pin.count == 6 && (needsTeamCode ? teamCode.count == 6 : !name.trimmingCharacters(in: .whitespaces).isEmpty)
+        pin.count == 6 && !name.trimmingCharacters(in: .whitespaces).isEmpty
+            && (!needsTeamPin || teamPin.count == 4) && (!needsNewPin || pinAgain == teamPin)
     }
 
     var body: some View {
@@ -81,26 +87,25 @@ struct StartScreen: View {
                     .multilineTextAlignment(.center)
                     .onChange(of: pin) { _, new in
                         pin = String(new.filter(\.isNumber).prefix(6))
-                        needsTeamCode = false
+                        needsTeamPin = false
+                        needsNewPin = false
                     }
             }
-            if needsTeamCode {
-                field("Persönlicher Code") {
-                    TextField("ABC234", text: $teamCode)
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
-                        .font(.system(size: 26, weight: .bold, design: .monospaced))
-                        .multilineTextAlignment(.center)
-                        .onChange(of: teamCode) { _, new in teamCode = String(new.uppercased().prefix(6)) }
-                }
-            } else {
-                field("Dein Name") {
-                    TextField("Name", text: $name)
-                        .textContentType(.nickname)
-                        .submitLabel(.go)
-                        .onSubmit { if canJoin { join() } }
-                        .onChange(of: name) { _, new in name = String(new.prefix(20)) }
-                }
+            field("Dein Name") {
+                TextField("Name", text: $name)
+                    .textContentType(.nickname)
+                    .submitLabel(.go)
+                    .onSubmit { if canJoin { join() } }
+                    .onChange(of: name) { _, new in name = String(new.prefix(20)) }
+            }
+            if needsTeamPin {
+                pinField(needsNewPin ? "Neue PIN (4 Ziffern)" : "Deine PIN", text: $teamPin)
+            }
+            if needsNewPin {
+                pinField("PIN wiederholen", text: $pinAgain)
+                Text("Nimm eine PIN, die du sonst nirgends brauchst.")
+                    .font(.clav(.footnote))
+                    .foregroundStyle(Color.cardSoft)
             }
             Button("Mitspielen", action: join)
                 .buttonStyle(ClavButton())
@@ -120,8 +125,19 @@ struct StartScreen: View {
 
     private func join() {
         message = nil
-        // Ein gemerkter Team-Code geht immer mit, wie im Web.
-        start(OnlineSession(pin: pin, name: name.trimmingCharacters(in: .whitespaces), code: teamCode))
+        start(OnlineSession(pin: pin, name: name.trimmingCharacters(in: .whitespaces), teamPin: needsTeamPin ? teamPin : nil, setPin: needsNewPin))
+        teamPin = ""
+        pinAgain = ""
+    }
+
+    private func pinField(_ label: String, text: Binding<String>) -> some View {
+        field(label) {
+            SecureField("••••", text: text)
+                .keyboardType(.numberPad)
+                .font(.clav(size: 26, weight: .bold))
+                .multilineTextAlignment(.center)
+                .onChange(of: text.wrappedValue) { _, new in text.wrappedValue = String(new.filter(\.isNumber).prefix(4)) }
+        }
     }
 
     private func field(_ label: String, @ViewBuilder content: () -> some View) -> some View {

@@ -121,18 +121,41 @@ assert.deepEqual(saved.questions, ["2+2?", "Wie viele?"]);
 assert.equal((await api("results/" + encodeURIComponent(mine.id), { method: "DELETE" })).status, 200);
 assert(!(await json("results")).some((r) => r.id === mine.id), "Runde gelöscht");
 
-// Team-Runde: nur mit persönlichem Code, der Name kommt aus der Teamliste.
+// Team-Runde: nur mit Name und PIN aus der Teamliste. Die PIN wird beim ersten Mal gewählt und bestätigt.
 const before = await json("team");
 const team = await json("team", { method: "PUT", body: JSON.stringify([...before, { name: "Smoke-Dora" }]) });
-const dora = team.find((m) => m.name === "Smoke-Dora");
-assert.match(dora.code, /^[A-Z2-9]{6}$/);
+assert.deepEqual(team.find((m) => m.name === "Smoke-Dora"), { name: "Smoke-Dora", pin: false });
 const tg = await json("games", { method: "POST", body: JSON.stringify({ quizId, team: true }) });
-const guest = client(tg.pin, { id: crypto.randomUUID(), name: "Gast" });
-await guest.until((c) => c.error?.includes("Team-Runde"));
-const proto = client(tg.pin, { id: crypto.randomUUID(), name: "x", code: "constructor" });
-await proto.until((c) => c.error?.includes("Team-Runde"));
-const member = client(tg.pin, { id: crypto.randomUUID(), name: "egal", code: dora.code.toLowerCase() });
+// Jeder Versuch ist eine eigene Verbindung, die danach wieder schliesst.
+const tries = [];
+const login = async (hello, expected) => {
+  const c = client(tg.pin, { id: crypto.randomUUID(), ...hello });
+  tries.push(c);
+  await c.until((x) => x.error?.includes(expected));
+};
+await login({ name: "Gast" }, "Team-Runde");
+await login({ name: "Fremd", teamPin: "4711" }, "Team-Runde");
+await login({ name: "constructor", teamPin: "4711" }, "Team-Runde");
+await login({ name: "smoke-dora", teamPin: "47" }, "Team-Runde");
+await login({ name: "smoke-dora", teamPin: "4711" }, "zum ersten Mal");
+assert(!(await json("team")).find((m) => m.name === "Smoke-Dora").pin, "ohne Bestätigung wird keine PIN abgelegt");
+const member = client(tg.pin, { id: crypto.randomUUID(), name: " smoke-dora ", teamPin: "4711", setPin: true });
 await member.until((c) => c.view?.me?.name === "Smoke-Dora");
+assert((await json("team")).find((m) => m.name === "Smoke-Dora").pin, "PIN ist gesetzt");
+await login({ name: "Smoke-Dora", teamPin: "0000" }, "stimmt nicht");
+await login({ name: "Smoke-Dora", teamPin: "0000", setPin: true }, "stimmt nicht"); // eine gesetzte PIN lässt sich nicht überschreiben
+// Dieselbe Person von einem zweiten Gerät: gleiche Identität, kein zweiter Eintrag.
+const second = client(tg.pin, { id: crypto.randomUUID(), name: "Smoke-Dora", teamPin: "4711" });
+await second.until((c) => c.view?.me?.name === "Smoke-Dora" && c.view.players.length === 1);
+// Zurücksetzen durch die Leitung: die alte PIN gilt nicht mehr, die Person wählt neu.
+await json("team/" + encodeURIComponent("Smoke-Dora"), { method: "DELETE" });
+await login({ name: "Smoke-Dora", teamPin: "4711" }, "zum ersten Mal");
+const renewed = client(tg.pin, { id: crypto.randomUUID(), name: "Smoke-Dora", teamPin: "4711", setPin: true });
+tries.push(renewed);
+await renewed.until((c) => c.view);
+// Nach fünf falschen PINs ist der Name für dieses Spiel gesperrt, auch mit der richtigen PIN.
+for (let i = 0; i < 3; i++) await login({ name: "Smoke-Dora", teamPin: "0000" }, "stimmt nicht");
+await login({ name: "Smoke-Dora", teamPin: "4711" }, "Zu viele");
 // Abbruch: alle fliegen raus, der Raum ist weg, kein Ergebnis.
 const thost = client(tg.pin, { host: tg.hostToken });
 await thost.until((c) => c.view);
@@ -141,7 +164,11 @@ await member.until((c) => c.error?.includes("abgebrochen"));
 const late = client(tg.pin, { id: crypto.randomUUID(), name: "Spät" });
 await late.until((c) => c.error?.includes("Kein Spiel"));
 await api("team", { method: "PUT", body: JSON.stringify(before) });
+// Wer aus dem Team fällt, verliert die PIN: neu erfasst fängt der Name frisch an.
+const again = await json("team", { method: "PUT", body: JSON.stringify([...before, { name: "Smoke-Dora" }]) });
+assert(!again.find((m) => m.name === "Smoke-Dora").pin, "PIN mit dem Mitglied gelöscht");
+await api("team", { method: "PUT", body: JSON.stringify(before) });
 
 await api("quizzes/" + quizId, { method: "DELETE" });
-for (const c of [ghost, intruder, host, anna, ben, twin, carl, guest, proto, member, thost, late]) c.close();
-console.log("ok: Runde, Entfernen, Team-Runde und Abbruch durchgespielt");
+for (const c of [ghost, intruder, host, anna, ben, twin, carl, member, second, thost, late, ...tries]) c.close();
+console.log("ok: Runde, Entfernen, Team-Runde mit PIN und Abbruch durchgespielt");
