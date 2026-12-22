@@ -1,48 +1,48 @@
 import SwiftUI
 
-// Dieselben Farben wie im Web (server/public/style.css).
+// Clav-Design, dieselben Farben wie im Web (server/public/style.css): Tinte als Grund, Kalk für Karten, Messing sparsam.
+// Die Namen navy und sun stammen aus dem alten Look und tragen jetzt Tinte und Messing.
 extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xff) / 255, green: Double((hex >> 8) & 0xff) / 255, blue: Double(hex & 0xff) / 255)
     }
 
-    static let navy = Color(hex: 0x14213d)
-    static let sun = Color(hex: 0xffc233)
-    static let sunEdge = Color(hex: 0xc98f00)
-    static let good = Color(hex: 0x1a8a4a)
-    static let bad = Color(hex: 0xb01c31)
-    static let soft = Color(hex: 0xb9c3da)
-    static let cardSoft = Color(hex: 0x5b6478)
-    static let quiet = Color(hex: 0xe8ecf4)
-    static let quietEdge = Color(hex: 0xb7c1d6)
+    static let navy = Color(hex: 0x15191c)
+    static let sun = Color(hex: 0xc29a3e)
+    static let kalk = Color(hex: 0xf4f0e8)
+    static let good = Color(hex: 0x1f6b3a)
+    static let bad = Color(hex: 0x8e2f2a)
+    static let soft = Color(hex: 0x9aa7ab)
+    static let cardSoft = Color(hex: 0x5b6367)
+    static let quiet = Color(hex: 0xe6e0d4)
+    static let line = Color(hex: 0x2c363b)
+    static let cardLine = Color(hex: 0xc9c3b6)
 }
 
 enum Tile {
-    static let faces = [Color(hex: 0xd7263d), Color(hex: 0x1b6ec2), Color(hex: 0xc2570c), Color(hex: 0x1a8a4a)]
-    static let edges = [Color(hex: 0x98142a), Color(hex: 0x114a87), Color(hex: 0x863a05), Color(hex: 0x105c30)]
+    // Messing, Bergsee, Ziegel, Schiefer. Ziegel ergänzt die Clav-Palette, weil vier Antworten vier Farben brauchen.
+    static let faces = [Color.sun, Color(hex: 0x2f6f78), Color(hex: 0xa6523a), Color(hex: 0x33434a)]
+    static let texts = [Color.navy, .white, .white, .white]
     static let letters = ["A", "B", "C", "D"]
 }
 
-/// Knopf mit Kante, der sich beim Drücken absenkt.
-struct ChunkyButton: ButtonStyle {
+/// Flacher Knopf, der beim Drücken sofort leicht nachgibt.
+struct ClavButton: ButtonStyle {
     var face = Color.sun
-    var edge = Color.sunEdge
     var text = Color.navy
     var tall = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 14)
-        let lift: CGFloat = configuration.isPressed ? 0 : 5
         configuration.label
-            .font(.system(.title3, design: .rounded, weight: .heavy))
+            .font(.system(.title3, weight: .semibold))
             .foregroundStyle(text)
-            .padding(.vertical, 14)
+            .padding(.vertical, 15)
             .padding(.horizontal, 18)
             .frame(maxWidth: .infinity, maxHeight: tall ? .infinity : nil)
-            .background(face, in: shape)
-            .background(edge, in: shape.offset(y: lift))
-            .offset(y: 5 - lift)
-            .padding(.bottom, 5)
+            .background(face, in: RoundedRectangle(cornerRadius: 10))
+            .brightness(configuration.isPressed ? -0.06 : 0)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(duration: 0.2), value: configuration.isPressed)
     }
 }
 
@@ -51,21 +51,25 @@ struct Pill: View {
     var sun = false
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8)
         Text(text)
-            .font(.system(.subheadline, design: .rounded, weight: .heavy))
+            .font(.system(.subheadline, weight: .semibold))
             .lineLimit(1)
             .padding(.vertical, 6)
-            .padding(.horizontal, 14)
-            .foregroundStyle(sun ? Color.navy : .white)
-            .background(sun ? Color.sun : .white.opacity(0.14), in: Capsule())
+            .padding(.horizontal, 12)
+            .foregroundStyle(sun ? Color.navy : Color.kalk)
+            .background(sun ? Color.sun : .clear, in: shape)
+            .overlay(shape.strokeBorder(sun ? Color.clear : Color.kalk.opacity(0.3)))
     }
 }
 
 struct Brand: View {
     var body: some View {
-        Text("Clav \(Text("Quiz").foregroundStyle(Color.sun))")
-            .font(.system(.largeTitle, design: .rounded, weight: .heavy))
-            .foregroundStyle(.white)
+        Image("Logo")
+            .resizable()
+            .scaledToFit()
+            .frame(height: 40)
+            .accessibilityLabel("Clav Quiz")
             .accessibilityAddTraits(.isHeader)
     }
 }

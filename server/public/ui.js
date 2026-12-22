@@ -49,6 +49,6 @@ export function bar(view) {
   return h("div", { className: "timer" }, h("div", { className: "bar", role: "presentation" }, fill), countdown(view.left_ms));
 }
 
-export const brand = () => h("h1", { className: "brand" }, "Clav ", h("span", {}, "Quiz"));
+export const brand = () => h("h1", { className: "brand" }, h("img", { src: "/logo.svg", alt: "Clav Quiz" }));
 
 export const num = (n) => n.toLocaleString("de-CH");

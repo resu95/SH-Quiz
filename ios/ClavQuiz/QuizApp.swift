@@ -24,7 +24,7 @@ struct RootView: View {
                 StartScreen(pin: $pin, needsTeamCode: $needsTeamCode, message: $message) { session = $0 }
             }
         }
-        .font(.system(.body, design: .rounded))
+        .font(.system(.body))
         // Der Server hat das Spiel beendet oder den Beitritt abgelehnt: zurück zum Start, mit Begründung.
         .onChange(of: session?.closedReason) { _, reason in
             guard let reason else { return }
@@ -77,7 +77,7 @@ struct StartScreen: View {
             field("Spielcode") {
                 TextField("000000", text: $pin)
                     .keyboardType(.numberPad)
-                    .font(.system(size: 30, weight: .heavy, design: .rounded).monospacedDigit())
+                    .font(.system(size: 30, weight: .bold).monospacedDigit())
                     .multilineTextAlignment(.center)
                     .onChange(of: pin) { _, new in
                         pin = String(new.filter(\.isNumber).prefix(6))
@@ -89,7 +89,7 @@ struct StartScreen: View {
                     TextField("ABC234", text: $teamCode)
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
-                        .font(.system(size: 26, weight: .heavy, design: .monospaced))
+                        .font(.system(size: 26, weight: .bold, design: .monospaced))
                         .multilineTextAlignment(.center)
                         .onChange(of: teamCode) { _, new in teamCode = String(new.uppercased().prefix(6)) }
                 }
@@ -103,17 +103,17 @@ struct StartScreen: View {
                 }
             }
             Button("Mitspielen", action: join)
-                .buttonStyle(ChunkyButton())
+                .buttonStyle(ClavButton())
             .disabled(!canJoin)
             .opacity(canJoin ? 1 : 0.5)
             if let message {
                 Text(message)
-                    .font(.system(.subheadline, design: .rounded, weight: .bold))
+                    .font(.system(.subheadline, weight: .bold))
                     .foregroundStyle(Color.bad)
             }
         }
         .padding(18)
-        .background(.white, in: RoundedRectangle(cornerRadius: 18))
+        .background(Color.kalk, in: RoundedRectangle(cornerRadius: 12))
         .foregroundStyle(Color.navy)
         .environment(\.colorScheme, .light)
     }
@@ -126,11 +126,12 @@ struct StartScreen: View {
 
     private func field(_ label: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.system(.subheadline, design: .rounded, weight: .bold))
+            Text(label).font(.system(.subheadline, weight: .bold))
             content()
                 .padding(.vertical, 10)
                 .padding(.horizontal, 12)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.quietEdge, lineWidth: 2))
+                .background(.white, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.cardLine))
                 .accessibilityLabel(label)
         }
     }
@@ -138,8 +139,8 @@ struct StartScreen: View {
     private var practiceList: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Üben ohne Internet")
-                .font(.system(.title2, design: .rounded, weight: .heavy))
-                .foregroundStyle(.white)
+                .font(.system(.title2, weight: .bold))
+                .foregroundStyle(Color.kalk)
                 .accessibilityAddTraits(.isHeader)
             if quizzes.isEmpty {
                 Text("Noch keine Übungsquizze. Sobald die Leitung eines freigibt, erscheint es hier.")
@@ -159,14 +160,14 @@ struct StartScreen: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(quiz.title)
                             Text(quiz.count == 1 ? "1 Frage" : "\(quiz.count) Fragen")
-                                .font(.system(.footnote, design: .rounded, weight: .semibold))
+                                .font(.system(.footnote, weight: .semibold))
                                 .foregroundStyle(Color.cardSoft)
                         }
                         Spacer()
                         Image(systemName: "play.fill")
                     }
                 }
-                .buttonStyle(ChunkyButton(face: .white, edge: .quietEdge))
+                .buttonStyle(ClavButton(face: .quiet))
             }
         }
     }
