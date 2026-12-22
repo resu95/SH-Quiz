@@ -18,7 +18,7 @@ async function api(path, opts = {}) {
     headers: { Authorization: "Bearer " + sessionStorage.quizPw, ...opts.headers },
   });
   if (r.status === 401) {
-    login("Das Passwort stimmt nicht");
+    login("Benutzer oder Passwort stimmt nicht");
     throw new Error("401");
   }
   if (!r.ok) throw new Error(await r.text());
@@ -53,6 +53,7 @@ document.addEventListener("click", (e) => {
 });
 
 function login(error) {
+  const user = h("input", { required: true, autocomplete: "username", autocapitalize: "none" });
   const pw = h("input", { type: "password", required: true, autocomplete: "current-password" });
   root.replaceChildren(
     brand(),
@@ -61,17 +62,18 @@ function login(error) {
       {
         onsubmit: act(async (e) => {
           e.preventDefault();
-          sessionStorage.quizPw = pw.value;
+          sessionStorage.quizPw = `${encodeURIComponent(user.value.trim())}:${encodeURIComponent(pw.value)}`;
           await home();
         }),
       },
       h("h2", {}, "Leitung"),
+      h("label", {}, "Benutzer", user),
       h("label", {}, "Passwort", pw),
       h("button", {}, "Anmelden"),
       error && h("p", { className: "error", role: "alert" }, error),
     ),
   );
-  pw.focus();
+  user.focus();
 }
 
 // ---- Übersicht ----

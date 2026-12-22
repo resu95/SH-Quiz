@@ -24,11 +24,12 @@ const room = (env, pin) => env.ROOM.get(env.ROOM.idFromName(pin));
 
 // shortcut: kein Limit für Fehlversuche, also ein langes Passwort wählen; bei Bedarf Cloudflare Rate Limiting davor.
 async function isAdmin(req, env) {
-  if (!env.ADMIN_PASSWORD) return false;
+  if (!env.ADMIN_USER || !env.ADMIN_PASSWORD) return false;
   const hash = (s) => crypto.subtle.digest("SHA-256", enc.encode(s));
   const [a, b] = await Promise.all([
     hash(req.headers.get("Authorization") ?? ""),
-    hash("Bearer " + env.ADMIN_PASSWORD),
+    // Beide Teile einzeln kodiert: der Doppelpunkt trennt eindeutig, Umlaute passen in den Header.
+    hash(`Bearer ${encodeURIComponent(env.ADMIN_USER)}:${encodeURIComponent(env.ADMIN_PASSWORD)}`),
   ]);
   return crypto.subtle.timingSafeEqual(a, b);
 }

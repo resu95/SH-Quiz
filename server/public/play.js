@@ -14,7 +14,7 @@ function form(error, team = false, pinValue) {
   conn = key = null;
   clearTimeout(waitTimer);
   sessionStorage.removeItem("quizGame");
-  delete document.body.dataset.mood;
+  delete document.documentElement.dataset.mood;
   const pin = h("input", {
     className: "pinput",
     inputMode: "numeric",
@@ -142,7 +142,7 @@ function show(v) {
     h("header", {}, h("span", { className: "pill" }, me.name), h("span", { className: "pill sun" }, `${num(me.score)} Punkte`)),
     h("section", {}, body),
   );
-  document.body.dataset.mood = mood; // färbt bei der Auflösung den ganzen Bildschirm
+  document.documentElement.dataset.mood = mood; // färbt bei der Auflösung den ganzen Bildschirm
   root.querySelector("section input")?.focus(); // Schätzfeld: gleich lostippen
 }
 

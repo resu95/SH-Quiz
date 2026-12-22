@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const base = process.env.BASE ?? "http://localhost:8787";
-const pw = readFileSync(new URL(".dev.vars", import.meta.url), "utf8").match(/ADMIN_PASSWORD=(.*)/)[1];
+const vars = readFileSync(new URL(".dev.vars", import.meta.url), "utf8");
+const secret = (name) => encodeURIComponent(vars.match(new RegExp(name + "=(.*)"))[1]);
+const pw = `${secret("ADMIN_USER")}:${secret("ADMIN_PASSWORD")}`;
 const api = (path, opts = {}, auth = pw) =>
   fetch(`${base}/api/${path}`, { ...opts, headers: { Authorization: "Bearer " + auth } });
 
@@ -37,6 +39,8 @@ const opened = async (c, n) => {
 };
 
 assert.equal((await api("quizzes", {}, "falsch")).status, 401);
+assert.equal((await api("quizzes", {}, "falsch:" + secret("ADMIN_PASSWORD"))).status, 401, "richtiges Passwort, falscher Benutzer");
+assert.equal((await api("quizzes", {}, secret("ADMIN_PASSWORD"))).status, 401, "Passwort allein reicht nicht mehr");
 assert.equal((await fetch(`${base}/api/quizzes`)).status, 401);
 
 const quizId = crypto.randomUUID();
