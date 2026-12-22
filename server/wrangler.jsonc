@@ -1,11 +1,11 @@
 {
-  "name": "solheure-quiz",
+  "name": "clav-quiz",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "routes": [{ "pattern": "quiz.getclav.ch", "custom_domain": true }],
   "assets": { "directory": "./public" },
   // Ohne id: wrangler legt den Namespace beim ersten Deploy selbst an.
-  "kv_namespaces": [{ "binding": "KV" }],
+  "kv_namespaces": [{ "binding": "KV", "id": "665052924b6e4e79a192878bfe7f56df" }],
   "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
 }

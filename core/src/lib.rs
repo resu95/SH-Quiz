@@ -1,4 +1,4 @@
-//! Spiellogik des Solheure-Quiz: reine Zustandsmaschine, JSON rein, JSON raus.
+//! Spiellogik des Clav Quiz: reine Zustandsmaschine, JSON rein, JSON raus.
 //! Der Server ist die einzige Instanz, die `apply` aufruft; Clients bekommen nur `view`.
 
 use serde::{Deserialize, Serialize};

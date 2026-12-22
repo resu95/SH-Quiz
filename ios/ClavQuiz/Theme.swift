@@ -63,7 +63,7 @@ struct Pill: View {
 
 struct Brand: View {
     var body: some View {
-        (Text("Solheure ") + Text("Quiz").foregroundStyle(Color.sun))
+        (Text("Clav ") + Text("Quiz").foregroundStyle(Color.sun))
             .font(.system(.largeTitle, design: .rounded, weight: .heavy))
             .foregroundStyle(.white)
             .accessibilityAddTraits(.isHeader)

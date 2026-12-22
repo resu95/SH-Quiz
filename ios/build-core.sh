@@ -1,5 +1,6 @@
 #!/bin/sh
 # Baut den Rust-Kern als statische Bibliothek für iPhone und Simulator.
+# Xcode linkt die .a mit vollem Pfad: neben ihr liegt eine .dylib, die es auf dem iPhone nicht gibt.
 # Vor dem ersten Xcode-Build und nach jeder Änderung in core/ ausführen.
 set -e
 cd "$(dirname "$0")/../core"

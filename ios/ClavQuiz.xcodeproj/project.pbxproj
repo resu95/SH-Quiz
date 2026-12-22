@@ -7,13 +7,13 @@
 	objects = {
 
 /* Begin PBXFileReference section */
-		A10000000000000000000001 /* SolheureQuiz.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SolheureQuiz.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000001 /* ClavQuiz.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ClavQuiz.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		A10000000000000000000002 /* SolheureQuiz */ = {
+		A10000000000000000000002 /* ClavQuiz */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = SolheureQuiz;
+			path = ClavQuiz;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -32,7 +32,7 @@
 		A10000000000000000000004 = {
 			isa = PBXGroup;
 			children = (
-				A10000000000000000000002 /* SolheureQuiz */,
+				A10000000000000000000002 /* ClavQuiz */,
 				A10000000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -40,7 +40,7 @@
 		A10000000000000000000005 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				A10000000000000000000001 /* SolheureQuiz.app */,
+				A10000000000000000000001 /* ClavQuiz.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -48,9 +48,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		A10000000000000000000006 /* SolheureQuiz */ = {
+		A10000000000000000000006 /* ClavQuiz */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = A1000000000000000000000C /* Build configuration list for PBXNativeTarget "SolheureQuiz" */;
+			buildConfigurationList = A1000000000000000000000C /* Build configuration list for PBXNativeTarget "ClavQuiz" */;
 			buildPhases = (
 				A10000000000000000000007 /* Sources */,
 				A10000000000000000000003 /* Frameworks */,
@@ -61,11 +61,11 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				A10000000000000000000002 /* SolheureQuiz */,
+				A10000000000000000000002 /* ClavQuiz */,
 			);
-			name = SolheureQuiz;
-			productName = SolheureQuiz;
-			productReference = A10000000000000000000001 /* SolheureQuiz.app */;
+			name = ClavQuiz;
+			productName = ClavQuiz;
+			productReference = A10000000000000000000001 /* ClavQuiz.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -83,7 +83,7 @@
 					};
 				};
 			};
-			buildConfigurationList = A1000000000000000000000D /* Build configuration list for PBXProject "SolheureQuiz" */;
+			buildConfigurationList = A1000000000000000000000D /* Build configuration list for PBXProject "ClavQuiz" */;
 			developmentRegion = de;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -97,7 +97,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				A10000000000000000000006 /* SolheureQuiz */,
+				A10000000000000000000006 /* ClavQuiz */,
 			);
 		};
 /* End PBXProject section */
@@ -156,24 +156,24 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 536K27UYY2;
 				CURRENT_PROJECT_VERSION = 1;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Solheure Quiz";
+				INFOPLIST_KEY_CFBundleDisplayName = "Clav Quiz";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = "$(SRCROOT)/../core/target/aarch64-apple-ios/release";
-				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(SRCROOT)/../core/target/aarch64-apple-ios-sim/release";
 				MARKETING_VERSION = 1.0;
-				OTHER_LDFLAGS = "-lquiz_core";
-				PRODUCT_BUNDLE_IDENTIFIER = ch.solheure.quiz;
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(SRCROOT)/../core/target/aarch64-apple-ios/release/libquiz_core.a";
+				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = "$(SRCROOT)/../core/target/aarch64-apple-ios-sim/release/libquiz_core.a";
+				PRODUCT_BUNDLE_IDENTIFIER = ch.getclav.quiz;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = SolheureQuiz/QuizCore.h;
+				SWIFT_OBJC_BRIDGING_HEADER = ClavQuiz/QuizCore.h;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -183,24 +183,24 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 536K27UYY2;
 				CURRENT_PROJECT_VERSION = 1;
 				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Solheure Quiz";
+				INFOPLIST_KEY_CFBundleDisplayName = "Clav Quiz";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = "$(SRCROOT)/../core/target/aarch64-apple-ios/release";
-				"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(SRCROOT)/../core/target/aarch64-apple-ios-sim/release";
 				MARKETING_VERSION = 1.0;
-				OTHER_LDFLAGS = "-lquiz_core";
-				PRODUCT_BUNDLE_IDENTIFIER = ch.solheure.quiz;
+				"OTHER_LDFLAGS[sdk=iphoneos*]" = "$(SRCROOT)/../core/target/aarch64-apple-ios/release/libquiz_core.a";
+				"OTHER_LDFLAGS[sdk=iphonesimulator*]" = "$(SRCROOT)/../core/target/aarch64-apple-ios-sim/release/libquiz_core.a";
+				PRODUCT_BUNDLE_IDENTIFIER = ch.getclav.quiz;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = SolheureQuiz/QuizCore.h;
+				SWIFT_OBJC_BRIDGING_HEADER = ClavQuiz/QuizCore.h;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 1;
 			};
@@ -209,7 +209,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		A1000000000000000000000C /* Build configuration list for PBXNativeTarget "SolheureQuiz" */ = {
+		A1000000000000000000000C /* Build configuration list for PBXNativeTarget "ClavQuiz" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A1000000000000000000000E /* Debug */,
@@ -218,7 +218,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A1000000000000000000000D /* Build configuration list for PBXProject "SolheureQuiz" */ = {
+		A1000000000000000000000D /* Build configuration list for PBXProject "ClavQuiz" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				A1000000000000000000000A /* Debug */,
