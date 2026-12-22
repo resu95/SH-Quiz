@@ -16,3 +16,8 @@ server/.wrangler/
 *.log
 .idea/
 .vscode/
+
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcuserstate

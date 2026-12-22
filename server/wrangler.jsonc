@@ -2,6 +2,7 @@
   "name": "solheure-quiz",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
+  "routes": [{ "pattern": "quiz.getclav.ch", "custom_domain": true }],
   "assets": { "directory": "./public" },
   // Ohne id: wrangler legt den Namespace beim ersten Deploy selbst an.
   "kv_namespaces": [{ "binding": "KV" }],

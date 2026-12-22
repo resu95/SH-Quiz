@@ -8,6 +8,9 @@ use serde_json::{json, Value};
 pub struct Quiz {
     pub title: String,
     pub questions: Vec<Question>,
+    /// Von der Leitung freigegeben: die App darf das Quiz samt Lösungen zum Üben laden.
+    #[serde(default)]
+    pub practice: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -530,7 +533,7 @@ mod tests {
         let mut q = quiz();
         q.questions[0].seconds = 0;
         assert!(q.validate().is_err());
-        assert!(Game::new(Quiz { title: "x".into(), questions: vec![] }).is_err());
+        assert!(Game::new(Quiz { title: "x".into(), questions: vec![], practice: false }).is_err());
 
         assert!(call("kaputt").contains("\"err\""));
         let new: Value = serde_json::from_str(&call(&json!({"op": "new", "quiz": quiz()}).to_string())).unwrap();

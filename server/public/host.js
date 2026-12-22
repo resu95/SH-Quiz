@@ -111,7 +111,7 @@ async function home() {
                 "li",
                 { className: "card" },
                 h("h3", {}, q.title),
-                h("p", { className: "hint" }, q.count === 1 ? "1 Frage" : `${q.count} Fragen`),
+                h("p", { className: "hint" }, q.count === 1 ? "1 Frage" : `${q.count} Fragen`, q.practice && h("span", { className: "tag" }, "Üben")),
                 h(
                   "div",
                   { className: "row" },
@@ -320,6 +320,7 @@ function normalise(quiz) {
   if (!Array.isArray(quiz?.questions)) throw new Error("Das ist keine Quiz-Datei");
   return {
     title: String(quiz.title ?? ""),
+    practice: !!quiz.practice,
     questions: quiz.questions.map((q) =>
       q?.type === "estimate"
         ? { text: "", seconds: 20, unit: "", ...q, correct: Number(q.correct) || 0 }
@@ -365,6 +366,12 @@ function editor(id, quiz, changed = false) {
         },
         h("h1", {}, "Quiz bearbeiten"),
         h("label", {}, "Titel", h("input", { value: quiz.title, required: true, maxLength: 100, oninput: (e) => (quiz.title = e.target.value) })),
+        h(
+          "label",
+          { className: "check" },
+          h("input", { type: "checkbox", checked: !!quiz.practice, onchange: (e) => (quiz.practice = e.target.checked) }),
+          "Zum Üben in der App freigeben (die App lädt dann auch die Lösungen)",
+        ),
         qs.map(questionFields),
         btn("Frage hinzufügen", change(() => qs.push(newQuestion()))),
         h(

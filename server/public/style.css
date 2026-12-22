@@ -74,7 +74,8 @@ input, select, textarea {
   padding: 0.7rem 0.8rem; border: 2px solid #c3cbdb; border-radius: 0.75rem; background: #fff; color: var(--ink); min-width: 0; width: 100%;
 }
 input:focus, select:focus, textarea:focus { border-color: var(--ink); }
-input[type="radio"] { width: 1.5rem; height: 1.5rem; flex: none; accent-color: var(--good); }
+input[type="radio"], input[type="checkbox"] { width: 1.5rem; height: 1.5rem; flex: none; accent-color: var(--good); }
+label.check { display: flex; align-items: center; gap: 0.6rem; font-weight: 600; }
 input[type="file"] { padding: 0.45rem; font-size: 0.85rem; }
 .pinput { font-size: 1.8rem; font-weight: 800; letter-spacing: 0.2em; text-align: center; font-variant-numeric: tabular-nums; }
 main > form > button { width: 100%; margin-top: 0.5rem; font-size: 1.15rem; }
@@ -153,6 +154,8 @@ th { font-size: 0.85rem; color: var(--soft); }
 /* Die Farbe liegt auf der Wurzel, damit sie auch unter kurzen Seiten bis zum Rand reicht. */
 :root[data-mood="ok"] { background: var(--good); }
 :root[data-mood="bad"] { background: #b01c31; }
+a.admin { display: block; width: fit-content; margin: 1.5rem auto 0; padding: 0.55rem 1.1rem; border: 2px solid rgb(255 255 255 / 0.35); border-radius: 99rem; color: #fff; font-weight: 800; text-decoration: none; }
+a.admin:hover { background: rgb(255 255 255 / 0.12); }
 .play #status { position: fixed; left: 0; right: 0; bottom: 0.5rem; margin: 0; }
 .badge { width: 5.5rem; height: 5.5rem; margin: 0 auto; display: grid; place-items: center; border-radius: 50%; background: #fff; color: var(--ink); font-size: 3rem; font-weight: 800; }
 .up, .down { font-weight: 800; }

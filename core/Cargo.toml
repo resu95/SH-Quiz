@@ -4,8 +4,8 @@ version = "0.1.0"
 edition = "2021"
 
 [lib]
-# cdylib: WASM für den Server. rlib: Tests. Für Swift später "staticlib" ergänzen.
-crate-type = ["cdylib", "rlib"]
+# cdylib: WASM für den Server. rlib: Tests. staticlib: wird in die iOS-App gelinkt.
+crate-type = ["cdylib", "rlib", "staticlib"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

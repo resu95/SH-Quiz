@@ -54,6 +54,12 @@ const quiz = {
   ],
 };
 assert.equal((await put(quiz)).status, 200);
+const open = (path) => fetch(`${base}/practice${path}`);
+assert.equal((await open("/" + quizId)).status, 404, "nicht freigegeben: Lösungen bleiben zu");
+assert(!(await (await open("")).json()).some((q) => q.id === quizId));
+assert.equal((await put({ ...quiz, practice: true })).status, 200);
+assert((await (await open("")).json()).some((q) => q.id === quizId && q.count === 2));
+assert.equal((await (await open("/" + quizId)).json()).questions[0].correct, 1);
 assert((await (await api("quizzes")).json()).some((q) => q.id === quizId && q.count === 2));
 
 const { pin, hostToken } = await (await api("games", { method: "POST", body: JSON.stringify({ quizId }) })).json();

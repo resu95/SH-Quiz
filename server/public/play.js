@@ -44,6 +44,7 @@ function form(error, team = false, pinValue) {
       h("button", {}, "Mitspielen"),
       error && h("p", { className: "error", role: "alert" }, error),
     ),
+    h("a", { className: "admin", href: "/host" }, "Anmelden als Leitung"),
   );
   (pin.value ? who : pin).focus();
 }

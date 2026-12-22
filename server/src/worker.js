@@ -79,6 +79,12 @@ export default {
         },
       });
     }
+    // Öffentlich, aber nur für Quizze, die die Leitung zum Üben freigegeben hat: sie enthalten die Lösungen.
+    if (area === "practice" && m === "GET") {
+      if (!kind) return Response.json((await list(env, "quiz:")).filter((q) => q.practice));
+      const quiz = await env.KV.get("quiz:" + kind, "json");
+      return quiz?.practice ? Response.json(quiz) : text("Not found", 404);
+    }
     if (area !== "api") return text("Not found", 404);
     if (!(await isAdmin(req, env))) return text("Unauthorized", 401);
 
@@ -106,7 +112,7 @@ export default {
         if (r.err) return text(r.err, 400);
         quiz = r.ok.state.quiz; // nur Felder, die der Kern kennt
         await env.KV.put("quiz:" + id, JSON.stringify(quiz), {
-          metadata: { title: quiz.title, count: quiz.questions.length },
+          metadata: { title: quiz.title, count: quiz.questions.length, practice: quiz.practice },
         });
         return Response.json({});
       }
