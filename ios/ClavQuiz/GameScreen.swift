@@ -50,6 +50,10 @@ struct GameScreen: View {
         }
         .confirmationDialog("Spiel wirklich verlassen?", isPresented: $confirmLeave, titleVisibility: .visible) {
             Button("Verlassen", role: .destructive, action: leave)
+        } message: {
+            if session.view?.solo == true {
+                Text("Die LZK gilt als abgebrochen, wenn du nicht innert 5 Minuten zurückkommst.")
+            }
         }
     }
 
@@ -77,8 +81,9 @@ struct GameScreen: View {
         }
     }
 
-    /// Bei der Auflösung färbt sich der ganze Bildschirm.
+    /// Bei der Auflösung und beim Urteil am Schluss färbt sich der ganze Bildschirm.
     private func mood(_ view: GameView?) -> Color {
+        if view?.phase == .end, let passed = view?.me?.passed { return passed ? .good : .bad }
         guard let view, view.phase == .reveal, let hit = hit(view) else { return .ink }
         return hit ? .good : .bad
     }
@@ -131,10 +136,9 @@ struct GameScreen: View {
                 title(passed ? "Bestanden" : "Nicht bestanden")
                 Image(systemName: passed ? "checkmark.circle.fill" : "xmark.circle.fill")
                     .font(.system(size: 64))
-                    .foregroundStyle(passed ? Color.good : Color.bad)
                     .accessibilityHidden(true)
                 Text("\(hits) von \(view.total) richtig (\(hits * 100 / max(view.total, 1)) %)").font(.clav(.title2, weight: .bold))
-                Text("Nötig sind \(pass) %").foregroundStyle(Color.soft)
+                Text("Nötig sind \(pass) %")
             } else {
                 title(session.selfPaced ? "Geschafft!" : (view.me?.rank ?? 9) <= 3 ? "Platz \(view.me?.rank ?? 0): Gratulation!" : "Fertig!")
             }
@@ -307,7 +311,15 @@ private struct OpenQuestion: View {
         answer(value)
     }
 
+    /// Passen die Antworten nicht auf den Bildschirm (grosse Schrift, lange Texte), wird gescrollt statt abgeschnitten.
     private func choices(_ options: [Option]) -> some View {
+        ViewThatFits(in: .vertical) {
+            VStack(spacing: 16) { tiles(options, tall: true) }
+            ScrollView { VStack(spacing: 16) { tiles(options, tall: false) } }
+        }
+    }
+
+    private func tiles(_ options: [Option], tall: Bool) -> some View {
         ForEach(options) { option in
             let slot = option.id % 4
             Button {
@@ -316,13 +328,14 @@ private struct OpenQuestion: View {
                 HStack(spacing: 12) {
                     Text(Tile.letters[slot])
                         .foregroundStyle(Color.ink)
-                        .frame(width: badge, height: badge)
+                        // Gedeckelt: bei sehr grosser Schrift bleibt die Breite beim Antworttext.
+                        .frame(width: min(badge, 56), height: min(badge, 56))
                         .background(.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 6))
                     Text(option.text).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                 }
             }
-            .buttonStyle(ClavButton(face: Tile.faces[slot], text: Tile.texts[slot], tall: true))
+            .buttonStyle(ClavButton(face: Tile.faces[slot], text: Tile.texts[slot], tall: tall))
             .accessibilityLabel("\(Tile.letters[slot]): \(option.text)")
         }
     }
