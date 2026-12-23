@@ -62,9 +62,12 @@ struct GameScreen: View {
             if let me = view?.me {
                 Pill(text: session.isPractice ? "Üben" : me.name)
                 Spacer()
-                Pill(text: "\(formatted(me.score)) Punkte", sun: true)
-                    .contentTransition(.numericText())
-                    .animation(.snappy, value: me.score)
+                // In der LZK bleibt der Punktestand bis zum Schluss verborgen: er würde verraten, ob eine Antwort richtig war.
+                if view?.solo != true || view?.phase == .end {
+                    Pill(text: "\(formatted(me.score)) Punkte", sun: true)
+                        .contentTransition(.numericText())
+                        .animation(.snappy, value: me.score)
+                }
             } else {
                 Spacer()
             }
@@ -103,7 +106,7 @@ struct GameScreen: View {
             Spacer()
             title(view.solo == true ? view.title : "Du bist dabei!")
             Text(view.me?.name ?? "").font(.clav(.title, weight: .bold))
-            Text(view.solo == true ? "\(view.total) Fragen, ein Versuch. Jede Frage hat eine Zeitgrenze. Starte, wenn du bereit bist." : "Gleich geht es los. Schau auf den grossen Bildschirm.")
+            Text(view.solo == true ? "\(view.total) Fragen, ein Versuch, ohne Pause. Jede Frage hat eine Zeitgrenze, das Ergebnis siehst du am Schluss. Starte, wenn du bereit bist." : "Gleich geht es los. Schau auf den grossen Bildschirm.")
                 .foregroundStyle(Color.soft)
             Spacer()
             Spacer()

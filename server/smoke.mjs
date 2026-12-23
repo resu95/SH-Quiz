@@ -12,7 +12,7 @@ const api = (path, opts = {}, auth = pw) =>
 // Ein Client, der immer die letzte Sicht (oder den letzten Fehler) kennt.
 function client(pin, hello) {
   const ws = new WebSocket(`${base.replace(/^http/, "ws")}/ws/${pin}`);
-  const c = { view: null, error: null, send: (m) => ws.send(JSON.stringify(m)), close: () => ws.close() };
+  const c = { ws, view: null, error: null, send: (m) => ws.send(JSON.stringify(m)), close: () => ws.close() };
   let wake = () => {};
   ws.onopen = () => c.send({ type: "hello", ...hello });
   ws.onmessage = (e) => {
@@ -167,14 +167,16 @@ const dora2 = client(lzk.pin, { id: crypto.randomUUID(), name: "Smoke-Dora", tea
 await dora2.until((c) => c.view?.solo && c.view.phase === "lobby");
 dora2.send({ type: "start" });
 await opened(dora2, 0);
+// Keine Auflösung: nach der Antwort kommt gleich die nächste Frage, Lösung und Punkte bleiben bis zum Schluss verborgen.
+const seen = [];
+dora2.ws.addEventListener("message", (e) => seen.push(JSON.parse(e.data).view));
 dora2.send({ type: "answer", value: 1 });
-await dora2.until((c) => c.view.phase === "reveal");
-dora2.send({ type: "next" });
 await opened(dora2, 1);
 dora2.send({ type: "answer", value: 50 });
-await dora2.until((c) => c.view.phase === "reveal" && c.view.q === 1);
-dora2.send({ type: "next" });
 await dora2.until((c) => c.view.phase === "end");
+const during = seen.filter((v) => v && v.phase !== "end");
+assert(during.length && during.every((v) => v.phase === "question" && v.question.correct === undefined && !v.me.score && !v.me.hits && !v.me.points), "die LZK verrät unterwegs nichts");
+assert(dora2.view.me.score > 0, "am Schluss stehen die Punkte da");
 assert.deepEqual([dora2.view.me.hits, dora2.view.me.passed], [1, false], "eine von zwei richtig reicht nicht für 70 %");
 const examResult = (await json("results")).find((r) => r.id.endsWith(lzk.pin));
 assert.deepEqual([examResult.exam, examResult.done, examResult.name, examResult.hits, examResult.total, examResult.pass], [true, true, "Smoke-Dora", 1, 2, 70]);
@@ -191,11 +193,11 @@ await gone.until((c) => c.view?.solo);
 gone.send({ type: "start" });
 await opened(gone, 0);
 gone.send({ type: "answer", value: 1 });
-await gone.until((c) => c.view.phase === "reveal");
+await gone.until((c) => c.view.q === 1);
 gone.close();
 await sleep(grace / 2);
 const back = enter();
-await back.until((c) => c.view?.phase === "reveal");
+await back.until((c) => c.view?.q === 1);
 await sleep(grace * 1.5);
 assert(!(await json("results")).some((r) => r.id.endsWith(lzk2.pin)), "zurückgekommen: die LZK läuft weiter");
 back.close();

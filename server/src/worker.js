@@ -318,21 +318,30 @@ export class Room extends DurableObject {
     let state = await s.get("state");
     if (!state) return ws && this.kick(ws, "Das Spiel ist beendet");
     const now = Date.now();
+    const solo = await s.get("solo");
     if (event) {
-      const r = core({ op: "apply", state, event, now });
+      let r = core({ op: "apply", state, event, now });
       if (r.err) return ws?.send(JSON.stringify({ error: r.err }));
+      // LZK: keine Auflösung nach der Frage, sonst liesse sich die Lösung weitergeben. Es geht gleich zur nächsten.
+      if (solo && r.ok.state.phase === "reveal") r = core({ op: "apply", state: r.ok.state, event: { type: "next" }, now });
       state = r.ok.state;
       await s.put("state", state);
       await s.setAlarm(r.ok.deadline ?? (await s.get("expires")));
       if (state.phase === "end") await this.save(state);
     }
-    const solo = await s.get("solo");
     if (attach) ws.serializeAttachment(attach);
     for (const sock of this.ctx.getWebSockets()) {
       const who = sock.deserializeAttachment();
       if (!who) continue;
       const view = core({ op: "view", state, me: who.id ?? null, now }).ok;
-      if (solo) view.solo = true;
+      if (solo) {
+        view.solo = true;
+        // Bis zum Schluss verrät auch der Punktestand nicht, ob eine Antwort richtig war.
+        if (state.phase !== "end") {
+          for (const p of view.players) p.score = 0;
+          if (view.me) Object.assign(view.me, { score: 0, hits: 0, streak: 0 });
+        }
+      }
       try {
         sock.send(JSON.stringify({ view }));
       } catch {} // Verbindung gerade weg, der Client meldet sich neu
@@ -349,8 +358,8 @@ export class Room extends DurableObject {
     if (this.ctx.getWebSockets().some((x) => x !== ws && x.deserializeAttachment()?.id)) return; // noch auf einem anderen Gerät da
     const expires = Math.min(await s.get("expires"), Date.now() + (Number(this.env.EXAM_GRACE_MS) || 5 * 60e3));
     await s.put("expires", expires);
-    // Läuft gerade eine Frage, feuert der Alarm zuerst an deren Ende und stellt sich danach selbst auf die Frist.
-    if (state.phase !== "question") await s.setAlarm(expires);
+    // Der Alarm steht sonst auf dem Ende der laufenden Frage; was früher kommt, gilt.
+    await s.setAlarm(Math.min((await s.getAlarm()) ?? expires, expires));
   }
 
   webSocketError(ws) {

@@ -92,7 +92,7 @@ function show(v) {
       ? [
           h("h1", {}, v.title),
           h("p", { className: "big" }, me.name),
-          h("p", { className: "hint" }, `${v.total} Fragen, ein Versuch. Jede Frage hat eine Zeitgrenze. Starte, wenn du bereit bist.`),
+          h("p", { className: "hint" }, `${v.total} Fragen, ein Versuch, ohne Pause. Jede Frage hat eine Zeitgrenze, das Ergebnis siehst du am Schluss. Starte, wenn du bereit bist.`),
           h("button", { onclick: () => conn.send({ type: "start" }) }, "Starten"),
         ]
       : [h("h1", {}, "Du bist dabei!"), h("p", { className: "big" }, me.name), h("p", { className: "hint" }, "Gleich geht es los. Schau auf den grossen Bildschirm.")];
@@ -150,8 +150,7 @@ function show(v) {
       q.type === "estimate" && me.answer != null && h("p", {}, `Du hast ${num(me.answer)} geschätzt.`),
       h("p", { className: "big" }, `+${num(me.points)} Punkte`),
       me.streak >= 2 && h("p", { className: "tag" }, `${me.streak} Treffer in Folge: Bonus!`),
-      !v.solo && h("p", {}, `Platz ${me.rank} von ${v.players.length}`),
-      v.solo && h("button", { onclick: () => conn.send({ type: "next" }) }, v.q + 1 < v.total ? "Weiter" : "Ergebnis zeigen"),
+      h("p", {}, `Platz ${me.rank} von ${v.players.length}`),
       me.moved > 0 && h("p", { className: "up" }, `▲ ${places(me.moved)} gutgemacht`),
       me.moved < 0 && h("p", { className: "down" }, `▼ ${places(-me.moved)} verloren`),
     ];
@@ -166,7 +165,7 @@ function show(v) {
     ];
   }
   root.replaceChildren(
-    h("header", {}, h("span", { className: "pill" }, me.name), h("span", { className: "pill sun" }, `${num(me.score)} Punkte`)),
+    h("header", {}, h("span", { className: "pill" }, me.name), (!v.solo || v.phase === "end") && h("span", { className: "pill sun" }, `${num(me.score)} Punkte`)),
     h("section", {}, body),
   );
   document.documentElement.dataset.mood = mood; // färbt bei der Auflösung den ganzen Bildschirm
