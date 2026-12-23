@@ -81,6 +81,30 @@ struct Pill: View {
     }
 }
 
+/// Beschriftetes Eingabefeld auf der hellen Karte (Start und Anmeldung der Leitung).
+struct LabeledField<Content: View>: View {
+    let label: String
+    let content: Content
+
+    init(_ label: String, @ViewBuilder content: () -> Content) {
+        self.label = label
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            // Das Feld trägt denselben Namen; sonst liest VoiceOver ihn doppelt vor.
+            Text(label).font(.clav(.subheadline, weight: .bold)).accessibilityHidden(true)
+            content
+                .padding(.vertical, 10)
+                .padding(.horizontal, 12)
+                .background(.white, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.cardLine))
+                .accessibilityLabel(label)
+        }
+    }
+}
+
 struct Brand: View {
     var body: some View {
         Image("Logo")

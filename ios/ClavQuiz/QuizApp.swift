@@ -54,7 +54,9 @@ struct StartScreen: View {
     @State private var teamPin = ""
     @State private var pinAgain = ""
     @State private var startCode = ""
-    @State private var quizzes = PracticeStore.saved()
+    // Erst beim Erscheinen geladen: ein Startwert hier würde bei jedem Tastendruck im Spielcode alle Quizdateien neu lesen.
+    @State private var quizzes: [PracticeQuiz] = []
+    @State private var showAdmin = false
 
     private var canJoin: Bool {
         pin.count == 6 && !name.trimmingCharacters(in: .whitespaces).isEmpty
@@ -66,17 +68,29 @@ struct StartScreen: View {
             VStack(alignment: .leading, spacing: 24) {
                 Brand()
                 joinCard
+                // Gleich unter der Karte wie im Web, nicht erst nach der Liste der Übungsquizze.
+                Button("Anmelden als Leitung") { showAdmin = true }
+                    .font(.clav(.subheadline, weight: .semibold))
+                    .foregroundStyle(Color.soft)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                 practiceList
             }
             .padding(20)
         }
         .background(Color.ink.ignoresSafeArea())
         .scrollDismissesKeyboard(.interactively)
-        .task {
-            // Ohne Internet bleibt einfach die gespeicherte Liste stehen.
-            try? await PracticeStore.refresh()
-            quizzes = PracticeStore.saved()
+        .onAppear { quizzes = PracticeStore.saved() }
+        .task { await refresh() }
+        // Die Leitung kann Quizze zum Üben freigeben oder zurückziehen: danach neu abgleichen.
+        .fullScreenCover(isPresented: $showAdmin, onDismiss: { Task { await refresh() } }) {
+            AdminScreen()
         }
+    }
+
+    private func refresh() async {
+        // Ohne Internet bleibt einfach die gespeicherte Liste stehen.
+        try? await PracticeStore.refresh()
+        quizzes = PracticeStore.saved()
     }
 
     private var joinCard: some View {
@@ -153,15 +167,7 @@ struct StartScreen: View {
     }
 
     private func field(_ label: String, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.clav(.subheadline, weight: .bold))
-            content()
-                .padding(.vertical, 10)
-                .padding(.horizontal, 12)
-                .background(.white, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.cardLine))
-                .accessibilityLabel(label)
-        }
+        LabeledField(label, content: content)
     }
 
     private var practiceList: some View {
