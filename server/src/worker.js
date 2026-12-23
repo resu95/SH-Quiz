@@ -228,7 +228,7 @@ export class Room extends DurableObject {
       if (r.err) return text(r.err, 400);
       const hostToken = crypto.randomUUID();
       const expires = Date.now() + TTL;
-      await s.put({ state: r.ok.state, hostToken, pin, expires, team, solo });
+      await s.put({ state: r.ok.state, hostToken, pin, expires, until: expires, team, solo });
       await s.setAlarm(expires);
       return Response.json({ hostToken });
     }
@@ -295,6 +295,9 @@ export class Room extends DurableObject {
         id = "team:" + key;
         name = member;
       } else if (id.length < 16 || id.length > 64) return;
+      // Zurück in der LZK: die Frist fürs Verlassen ist aufgehoben.
+      const until = await this.ctx.storage.get("until");
+      if (until) await this.ctx.storage.put("expires", until);
       await this.step({ type: "join", id, name }, ws, { id });
     } else if ((m.type === "start" || m.type === "next") && (who?.host || (who?.id && (await this.ctx.storage.get("solo"))))) {
       // In der Einzelprüfung startet und blättert die Person selbst.
@@ -334,6 +337,24 @@ export class Room extends DurableObject {
         sock.send(JSON.stringify({ view }));
       } catch {} // Verbindung gerade weg, der Client meldet sich neu
     }
+  }
+
+  // LZK verlassen (App zu, Verbindung weg): nach einer kurzen Frist zum Zurückkommen läuft der Raum ab,
+  // und der Alarm legt die LZK als abgebrochen ab.
+  async webSocketClose(ws) {
+    const s = this.ctx.storage;
+    const state = await s.get("state");
+    if (!(await s.get("solo")) || !state || state.phase === "lobby" || state.phase === "end") return;
+    if (!ws.deserializeAttachment()?.id) return;
+    if (this.ctx.getWebSockets().some((x) => x !== ws && x.deserializeAttachment()?.id)) return; // noch auf einem anderen Gerät da
+    const expires = Math.min(await s.get("expires"), Date.now() + (Number(this.env.EXAM_GRACE_MS) || 5 * 60e3));
+    await s.put("expires", expires);
+    // Läuft gerade eine Frage, feuert der Alarm zuerst an deren Ende und stellt sich danach selbst auf die Frist.
+    if (state.phase !== "question") await s.setAlarm(expires);
+  }
+
+  webSocketError(ws) {
+    return this.webSocketClose(ws);
   }
 
   // Legt das Ergebnis einmal ab. Eine LZK meldet dazu, wer sie gemacht hat und ob sie bestanden ist.

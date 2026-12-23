@@ -1,3 +1,5 @@
 # Kopieren nach .dev.vars (lokal). Für den Betrieb: wrangler secret put ADMIN_USER / ADMIN_PASSWORD
 ADMIN_USER=admin
 ADMIN_PASSWORD=ein-langes-passwort-waehlen
+# Nur lokal: kurze Frist, nach der eine verlassene LZK als abgebrochen gilt (Standard 5 Minuten). smoke.mjs braucht sie.
+EXAM_GRACE_MS=1500

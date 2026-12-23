@@ -181,6 +181,30 @@ assert.deepEqual([examResult.exam, examResult.done, examResult.name, examResult.
 assert.equal((await json("results/" + encodeURIComponent(examResult.id))).players[0].hits, 1);
 await api("results/" + encodeURIComponent(examResult.id), { method: "DELETE" });
 for (const c of [outsider, dora2]) c.close();
+// Verlassene LZK: kurz weg und zurück zählt nicht, wegbleiben wird nach der Frist als abgebrochen abgelegt.
+const grace = Number(vars.match(/EXAM_GRACE_MS=(\d+)/)?.[1]);
+assert(grace <= 5000, "für diesen Test EXAM_GRACE_MS=1500 in .dev.vars setzen und den Dev-Server neu starten");
+const lzk2 = await json("games", { method: "POST", body: JSON.stringify({ quizId, exam: "Smoke-Dora" }) });
+const enter = () => client(lzk2.pin, { id: crypto.randomUUID(), name: "Smoke-Dora", teamPin: "4711" });
+const gone = enter();
+await gone.until((c) => c.view?.solo);
+gone.send({ type: "start" });
+await opened(gone, 0);
+gone.send({ type: "answer", value: 1 });
+await gone.until((c) => c.view.phase === "reveal");
+gone.close();
+await sleep(grace / 2);
+const back = enter();
+await back.until((c) => c.view?.phase === "reveal");
+await sleep(grace * 1.5);
+assert(!(await json("results")).some((r) => r.id.endsWith(lzk2.pin)), "zurückgekommen: die LZK läuft weiter");
+back.close();
+await sleep(grace + 1500);
+const aborted = (await json("results")).find((r) => r.id.endsWith(lzk2.pin));
+assert.deepEqual([aborted?.exam, aborted?.done, aborted?.name, aborted?.hits], [true, false, "Smoke-Dora", 1]);
+const tooLate = enter();
+await tooLate.until((c) => c.error?.includes("Kein Spiel"));
+await api("results/" + encodeURIComponent(aborted.id), { method: "DELETE" });
 
 // Zurücksetzen durch die Leitung: die alte PIN gilt nicht mehr, die Person wählt mit einem neuen Startcode neu.
 const fresh = (await json("team/" + encodeURIComponent("Smoke-Dora"), { method: "DELETE" })).find((m) => m.name === "Smoke-Dora").start;
