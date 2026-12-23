@@ -55,15 +55,12 @@ const quiz = {
 };
 assert.equal((await put(quiz)).status, 200);
 const open = (path) => fetch(`${base}/practice${path}`);
-assert.equal((await open("/" + quizId)).status, 404, "nicht freigegeben: Lösungen bleiben zu");
-assert(!(await (await open("")).json()).some((q) => q.id === quizId));
+assert.deepEqual([(await open("")).status, (await open("/" + quizId)).status], [401, 401], "Übungsquizze nur mit Anmeldung");
 const ranged = (range) => put({ ...quiz, questions: [quiz.questions[0], { ...quiz.questions[1], ...range }] });
 assert.equal((await ranged({ min: 0 })).status, 400, "Schieber braucht beide Grenzen");
 assert.equal((await ranged({ min: 0, max: 10 })).status, 400, "richtiger Wert muss im Bereich liegen");
 assert.equal((await put({ ...quiz, pass: 0 })).status, 400, "Bestanden-Grenze von 1 bis 100");
 assert.equal((await put({ ...quiz, practice: true, pass: 70 })).status, 200);
-assert((await (await open("")).json()).some((q) => q.id === quizId && q.count === 2));
-assert.equal((await (await open("/" + quizId)).json()).questions[0].correct, 1);
 assert((await (await api("quizzes")).json()).some((q) => q.id === quizId && q.count === 2));
 
 const { pin, hostToken } = await (await api("games", { method: "POST", body: JSON.stringify({ quizId }) })).json();
@@ -158,6 +155,17 @@ await login({ name: "Smoke-Dora", teamPin: "0000", setPin: true, startCode: dora
 // Dieselbe Person von einem zweiten Gerät: gleiche Identität, kein zweiter Eintrag.
 const second = client(tg.pin, { id: crypto.randomUUID(), name: "Smoke-Dora", teamPin: "4711" });
 await second.until((c) => c.view?.me?.name === "Smoke-Dora" && c.view.players.length === 1);
+// Übungsquizze: Anmeldung mit Name und PIN gibt einen Schlüssel, nur damit kommen die freigegebenen Quizze samt Lösungen.
+const practiceLogin = (body) => fetch(`${base}/practice/login`, { method: "POST", body: JSON.stringify(body) });
+assert.equal((await practiceLogin({ name: "Fremd", teamPin: "4711" })).status, 401);
+assert.equal((await practiceLogin({ name: "Smoke-Dora", teamPin: "0000" })).status, 401);
+const { token } = await (await practiceLogin({ name: " smoke-dora ", teamPin: "4711" })).json();
+const practice = (path) => fetch(`${base}/practice${path}`, { headers: { Authorization: "Bearer " + token } });
+assert((await (await practice("")).json()).some((q) => q.id === quizId && q.count === 2));
+assert.equal((await (await practice("/" + quizId)).json()).questions[0].correct, 1);
+assert.equal((await put({ ...quiz, pass: 70 })).status, 200);
+assert.equal((await practice("/" + quizId)).status, 404, "nicht freigegeben: Lösungen bleiben zu");
+assert(!(await (await practice("")).json()).some((q) => q.id === quizId));
 // LZK: Einzelprüfung nur für Dora. Sie startet und blättert selbst, die Leitung sieht das Resultat.
 assert.equal((await api("games", { method: "POST", body: JSON.stringify({ quizId, exam: "Niemand" }) })).status, 400);
 const lzk = await json("games", { method: "POST", body: JSON.stringify({ quizId, exam: "Smoke-Dora" }) });
@@ -211,6 +219,7 @@ await api("results/" + encodeURIComponent(aborted.id), { method: "DELETE" });
 // Zurücksetzen durch die Leitung: die alte PIN gilt nicht mehr, die Person wählt mit einem neuen Startcode neu.
 const fresh = (await json("team/" + encodeURIComponent("Smoke-Dora"), { method: "DELETE" })).find((m) => m.name === "Smoke-Dora").start;
 assert.notEqual(fresh, dora.start);
+assert.equal((await practice("")).status, 401, "nach dem Zurücksetzen der PIN gilt der Schlüssel fürs Üben nicht mehr");
 await login({ name: "Smoke-Dora", teamPin: "4711" }, "zum ersten Mal");
 const renewed = client(tg.pin, { id: crypto.randomUUID(), name: "Smoke-Dora", teamPin: "4711", setPin: true, startCode: fresh });
 tries.push(renewed);

@@ -57,6 +57,8 @@ struct StartScreen: View {
     // Erst beim Erscheinen geladen: ein Startwert hier würde bei jedem Tastendruck im Spielcode alle Quizdateien neu lesen.
     @State private var quizzes: [PracticeQuiz] = []
     @State private var showAdmin = false
+    /// Fürs Üben angemeldet (Schlüssel im Schlüsselbund). Erst beim Erscheinen gelesen.
+    @State private var mayPractice = true
 
     private var canJoin: Bool {
         pin.count == 6 && !name.trimmingCharacters(in: .whitespaces).isEmpty
@@ -79,7 +81,10 @@ struct StartScreen: View {
         }
         .background(Color.ink.ignoresSafeArea())
         .scrollDismissesKeyboard(.interactively)
-        .onAppear { quizzes = PracticeStore.saved() }
+        .onAppear {
+            mayPractice = PracticeStore.token != nil
+            quizzes = PracticeStore.saved()
+        }
         .task { await refresh() }
         // Die Leitung kann Quizze zum Üben freigeben oder zurückziehen: danach neu abgleichen.
         .fullScreenCover(isPresented: $showAdmin, onDismiss: { Task { await refresh() } }) {
@@ -88,8 +93,11 @@ struct StartScreen: View {
     }
 
     private func refresh() async {
-        // Ohne Internet bleibt einfach die gespeicherte Liste stehen.
-        try? await PracticeStore.refresh()
+        do {
+            try await PracticeStore.refresh()
+        } catch is PracticeStore.Denied {
+            mayPractice = false
+        } catch {} // Ohne Internet bleibt einfach die gespeicherte Liste stehen.
         quizzes = PracticeStore.saved()
     }
 
@@ -176,7 +184,12 @@ struct StartScreen: View {
                 .font(.clav(.title2, weight: .bold))
                 .foregroundStyle(Color.kalk)
                 .accessibilityAddTraits(.isHeader)
-            if quizzes.isEmpty {
+            if !mayPractice {
+                PracticeLogin {
+                    mayPractice = true
+                    Task { await refresh() }
+                }
+            } else if quizzes.isEmpty {
                 Text("Noch keine Übungsquizze. Sobald die Leitung eines freigibt, erscheint es hier.")
                     .foregroundStyle(Color.soft)
             }
@@ -203,6 +216,96 @@ struct StartScreen: View {
                 }
                 .buttonStyle(ClavButton(face: .quiet))
             }
+        }
+    }
+}
+
+/// Einmalige Anmeldung fürs Üben mit Name und PIN aus dem Team: die Übungsquizze enthalten die Lösungen.
+private struct PracticeLogin: View {
+    let done: () -> Void
+
+    @AppStorage("name") private var name = ""
+    // Die PIN wird nie auf dem Gerät gemerkt, nur der Schlüssel, den der Server dafür gibt.
+    @State private var pin = ""
+    @State private var pinAgain = ""
+    @State private var startCode = ""
+    @State private var newPin = false
+    @State private var message: String?
+    @State private var busy = false
+
+    private var ready: Bool {
+        !busy && !name.trimmingCharacters(in: .whitespaces).isEmpty && pin.count == 4 && (!newPin || (pinAgain == pin && startCode.count == 6))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Melde dich einmal mit deinem Namen und deiner PIN aus dem Team an. Danach lädt die App die Übungsquizze.")
+                .font(.clav(.subheadline))
+            // Oben in der Karte: weiter unten läge die Meldung hinter dem Ziffernblock.
+            if let message {
+                Text(message)
+                    .font(.clav(.subheadline, weight: .bold))
+                    .foregroundStyle(Color.bad)
+            }
+            LabeledField("Dein Name") {
+                TextField("Name", text: $name).textContentType(.nickname)
+            }
+            if newPin {
+                LabeledField("Startcode der Leitung") {
+                    TextField("ABC234", text: $startCode)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .onChange(of: startCode) { _, new in startCode = String(new.uppercased().prefix(6)) }
+                }
+            }
+            pinField(newPin ? "Neue PIN (4 Ziffern)" : "Deine PIN", text: $pin)
+                // Der Ziffernblock verdeckt den Knopf und hat keine Eingabetaste: mit der vierten Ziffer geht es von selbst los.
+                .onChange(of: pin) { if !newPin, ready { signIn() } }
+            if newPin {
+                pinField("PIN wiederholen", text: $pinAgain)
+                    .onChange(of: pinAgain) { if ready { signIn() } }
+            }
+            Button("Anmelden", action: signIn)
+                .buttonStyle(ClavButton())
+                .disabled(!ready)
+                .opacity(ready ? 1 : 0.5)
+            if !newPin {
+                Button("Ich habe noch keine PIN") { newPin = true }
+                    .font(.clav(.subheadline, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(18)
+        .background(Color.kalk, in: RoundedRectangle(cornerRadius: 12))
+        .foregroundStyle(Color.ink)
+        .environment(\.colorScheme, .light)
+    }
+
+    private func pinField(_ label: String, text: Binding<String>) -> some View {
+        LabeledField(label) {
+            SecureField("••••", text: text)
+                .keyboardType(.numberPad)
+                .onChange(of: text.wrappedValue) { _, new in text.wrappedValue = String(new.filter(\.isNumber).prefix(4)) }
+        }
+    }
+
+    private func signIn() {
+        var hello: [String: Any] = ["name": name.trimmingCharacters(in: .whitespaces), "teamPin": pin]
+        if newPin {
+            hello["startCode"] = startCode
+            hello["setPin"] = true
+        }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                guard let refused = try await PracticeStore.signIn(hello) else { return done() }
+                message = refused.error
+                newPin = refused.newPin
+            } catch {
+                message = "Keine Verbindung. Versuch es später nochmals."
+            }
+            (pin, pinAgain) = ("", "")
         }
     }
 }

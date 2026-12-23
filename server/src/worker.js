@@ -48,7 +48,62 @@ async function pinHash(pin, salt) {
   const key = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveBits"]);
   return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 100000 }, key, 256));
 }
-const MAX_FAILS = 5; // falsche PINs pro Name und Spiel
+const MAX_FAILS = 5; // falsche PINs pro Name und Spiel, beim Üben pro Name und Viertelstunde
+const same = (a, b) => a.length === b.length && crypto.subtle.timingSafeEqual(enc.encode(a), enc.encode(b));
+
+// Prüft die PIN eines Team-Mitglieds (m: teamPin, beim ersten Mal dazu setPin und startCode) und legt beim ersten Mal die gewählte PIN ab.
+// Stimmt alles: { salt }. Sonst { error?, newPin?, failed? }; ohne error fehlt die PIN oder ist unvollständig.
+async function checkPin(env, key, m) {
+  const pin = String(m.teamPin ?? "");
+  // shortcut: KV kann an einem anderen Standort bis zu einer Minute den alten Stand liefern (eben gesetzte oder zurückgesetzte PIN); wenn das stört, die PINs in ein Durable Object legen.
+  const saved = await env.KV.get(key, "json");
+  // Erstes Anmelden: gleich nach dem Namen sagen, dass es den Startcode braucht, statt erst eine PIN zu verlangen.
+  if (!saved?.hash && m.setPin !== true) {
+    return { error: "Du meldest dich zum ersten Mal an. Gib den Startcode der Leitung ein und wähle deine PIN.", newPin: true };
+  }
+  if (!/^\d{4}$/.test(pin)) return {};
+  if (saved?.hash) return same(await pinHash(pin, saved.salt), saved.hash) ? { salt: saved.salt } : { error: "Die PIN stimmt nicht.", failed: true };
+  // Nur mit dem Startcode der Leitung, und erst nach der Bestätigung wird die PIN abgelegt.
+  if (!saved?.start || !same(String(m.startCode ?? "").trim().toUpperCase(), saved.start)) {
+    return { error: "Der Startcode stimmt nicht. Frag die Leitung danach.", newPin: true, failed: true };
+  }
+  const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+  await env.KV.put(key, JSON.stringify({ salt, hash: await pinHash(pin, salt) }));
+  return { salt };
+}
+
+// Übungsquizze enthalten die Lösungen: nur für angemeldete Team-Mitglieder.
+// Der Schlüssel aus der Anmeldung gilt, bis die PIN zurückgesetzt wird oder die Person aus dem Team fällt.
+async function mayPractice(req, env) {
+  const token = /^Bearer ([0-9a-f]{48})$/.exec(req.headers.get("Authorization") ?? "")?.[1];
+  const issued = token && (await env.KV.get("token:" + token, "json"));
+  return !!issued && (await env.KV.get(issued.key, "json"))?.salt === issued.salt;
+}
+
+async function practiceLogin(req, env) {
+  const deny = (error, status, more) => Response.json({ error, ...more }, { status });
+  let m;
+  try {
+    m = (await req.json()) ?? {};
+  } catch {
+    return deny("Kein JSON", 400);
+  }
+  const key = pinKey(String(m.name ?? "").slice(0, 20));
+  // shortcut: der Zähler liegt im KV und kann bei gleichzeitigen Versuchen ein paar mehr durchlassen; bei Bedarf Cloudflare Rate Limiting davor.
+  const fails = Number(await env.KV.get("fails:" + key)) || 0;
+  if (fails >= MAX_FAILS) return deny("Zu viele Fehlversuche. Versuch es in einer Viertelstunde wieder.", 429);
+  const member = ((await env.KV.get("team", "json")) ?? []).some((x) => pinKey(x.name) === key);
+  const r = member ? await checkPin(env, key, m) : {};
+  if (!r.salt) {
+    if (r.failed) await env.KV.put("fails:" + key, String(fails + 1), { expirationTtl: 900 });
+    return deny(r.error ?? "Name oder PIN stimmt nicht.", 401, { newPin: r.newPin });
+  }
+  if (fails) await env.KV.delete("fails:" + key);
+  const token = hex(crypto.getRandomValues(new Uint8Array(24)));
+  // shortcut: nach einem halben Jahr läuft der Schlüssel ab und die App fragt neu; so sammeln sich keine alten Schlüssel an.
+  await env.KV.put("token:" + token, JSON.stringify({ key, salt: r.salt }), { expirationTtl: 180 * 86400 });
+  return Response.json({ token });
+}
 
 // Bereinigt die Teamliste aus dem Admin: gültige, eindeutige Namen.
 function cleanTeam(input) {
@@ -102,8 +157,10 @@ export default {
         },
       });
     }
-    // Öffentlich, aber nur für Quizze, die die Leitung zum Üben freigegeben hat: sie enthalten die Lösungen.
+    if (area === "practice" && kind === "login" && m === "POST") return practiceLogin(req, env);
+    // Nur Quizze, die die Leitung zum Üben freigegeben hat, und nur für angemeldete Team-Mitglieder: sie enthalten die Lösungen.
     if (area === "practice" && m === "GET") {
+      if (!(await mayPractice(req, env))) return text("Unauthorized", 401);
       if (!kind) return Response.json((await list(env, "quiz:")).filter((q) => q.practice));
       const quiz = await env.KV.get("quiz:" + kind, "json");
       return quiz?.practice ? Response.json(quiz) : text("Not found", 404);
@@ -265,31 +322,16 @@ export class Room extends DurableObject {
         const deny = (error, more) => ws.send(JSON.stringify({ error, team: true, ...more }));
         const key = pinKey(name);
         const member = team.find((n) => pinKey(n) === key);
-        const pin = String(m.teamPin ?? "");
         const ask = () => deny("Das ist eine Team-Runde. Melde dich mit deinem Namen und deiner PIN an.");
         if (!member) return ask();
         const s = this.ctx.storage;
         const fails = (await s.get("fails:" + key)) ?? 0;
         if (fails >= MAX_FAILS) return deny("Zu viele Fehlversuche in diesem Spiel. Wende dich an die Leitung.");
-        const same = (a, b) => a.length === b.length && crypto.subtle.timingSafeEqual(enc.encode(a), enc.encode(b));
-        // shortcut: KV kann an einem anderen Standort bis zu einer Minute den alten Stand liefern (eben gesetzte oder zurückgesetzte PIN); wenn das stört, die PINs in ein Durable Object legen.
-        const saved = await this.env.KV.get(key, "json");
-        // Erstes Anmelden: gleich nach dem Namen sagen, dass es den Startcode braucht, statt erst eine PIN zu verlangen.
-        if (!saved?.hash && m.setPin !== true) {
-          return deny("Du meldest dich zum ersten Mal an. Gib den Startcode der Leitung ein und wähle deine PIN.", { newPin: true });
-        }
-        if (!/^\d{4}$/.test(pin)) return ask();
-        if (!saved?.hash) {
-          // Nur mit dem Startcode der Leitung, und erst nach der Bestätigung wird die PIN abgelegt.
-          if (!saved?.start || !same(String(m.startCode ?? "").trim().toUpperCase(), saved.start)) {
-            await s.put("fails:" + key, fails + 1);
-            return deny("Der Startcode stimmt nicht. Frag die Leitung danach.", { newPin: true });
-          }
-          const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-          await this.env.KV.put(key, JSON.stringify({ salt, hash: await pinHash(pin, salt) }));
-        } else if (!same(await pinHash(pin, saved.salt), saved.hash)) {
-          await s.put("fails:" + key, fails + 1);
-          return deny(`Die PIN stimmt nicht. Noch ${MAX_FAILS - fails - 1} Versuche in diesem Spiel.`);
+        const r = await checkPin(this.env, key, m);
+        if (!r.salt) {
+          if (!r.error) return ask();
+          if (r.failed) await s.put("fails:" + key, fails + 1);
+          return deny(r.failed && !r.newPin ? `${r.error} Noch ${MAX_FAILS - fails - 1} Versuche in diesem Spiel.` : r.error, { newPin: r.newPin });
         }
         // Der Name ist die Identität: gleiche Person, egal von welchem Gerät.
         id = "team:" + key;

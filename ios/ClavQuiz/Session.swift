@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Security
 
 /// Ein laufendes Spiel aus Sicht der Oberfläche. Online liefert der Server die Sicht,
 /// beim Üben der eingebaute Kern; die Bildschirme merken den Unterschied nicht.
@@ -193,6 +194,43 @@ enum PracticeStore {
         return folder
     }()
 
+    /// Der Server hat die Anmeldung abgelehnt (keine, abgelaufen, PIN zurückgesetzt, nicht mehr im Team).
+    struct Denied: Error {}
+
+    private static let keychain: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "ch.getclav.quiz.practice"]
+
+    /// Schlüssel aus der Anmeldung mit Name und PIN, im Schlüsselbund. Die PIN selbst wird nie abgelegt.
+    static var token: String? {
+        get {
+            var found: AnyObject?
+            SecItemCopyMatching(keychain.merging([kSecReturnData: true]) { $1 } as CFDictionary, &found)
+            return (found as? Data).map { String(decoding: $0, as: UTF8.self) }
+        }
+        set {
+            SecItemDelete(keychain as CFDictionary)
+            if let newValue {
+                SecItemAdd(keychain.merging([kSecValueData: Data(newValue.utf8)]) { $1 } as CFDictionary, nil)
+            }
+        }
+    }
+
+    /// Meldet sich fürs Üben an. `hello` wie beim Beitritt zu einer Team-Runde: name, teamPin, beim ersten Mal startCode und setPin.
+    /// Gibt bei einer Ablehnung den Grund zurück und ob zuerst eine PIN gewählt werden muss.
+    static func signIn(_ hello: [String: Any]) async throws -> (error: String, newPin: Bool)? {
+        struct Reply: Decodable {
+            var token: String?
+            var error: String?
+            var newPin: Bool?
+        }
+        var request = URLRequest(url: Server.base.appending(path: "practice/login"))
+        request.httpMethod = "POST"
+        request.httpBody = try JSONSerialization.data(withJSONObject: hello)
+        let reply = try JSONDecoder().decode(Reply.self, from: await URLSession.shared.data(for: request).0)
+        guard let token = reply.token else { return (reply.error ?? "Anmeldung fehlgeschlagen", reply.newPin == true) }
+        self.token = token
+        return nil
+    }
+
     static func load(_ file: URL) -> Any? {
         (try? Data(contentsOf: file)).flatMap { try? JSONSerialization.jsonObject(with: $0) }
     }
@@ -211,13 +249,25 @@ enum PracticeStore {
     /// shortcut: Bilder werden nicht mitgespeichert und fehlen ohne Internet; bei Bedarf hier mitladen.
     static func refresh() async throws {
         struct Item: Decodable { let id: String }
-        let (list, response) = try await URLSession.shared.data(from: Server.base.appending(path: "practice"))
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        func fetch(_ path: String) async throws -> (Data, Int) {
+            var request = URLRequest(url: Server.base.appending(path: path))
+            request.setValue("Bearer \(token ?? "")", forHTTPHeaderField: "Authorization")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+        let (list, status) = try await fetch("practice")
+        if status == 401 {
+            // Kein Zugang mehr: auch die gespeicherten Quizze samt Lösungen verschwinden vom Gerät.
+            token = nil
+            for quiz in saved() { try? FileManager.default.removeItem(at: quiz.file) }
+            throw Denied()
+        }
+        guard status == 200 else { throw URLError(.badServerResponse) }
         // Die ID wird zum Dateinamen, also nur echte UUIDs annehmen.
         let ids = try JSONDecoder().decode([Item].self, from: list).map(\.id).filter { UUID(uuidString: $0) != nil }
         for id in ids {
-            let (quiz, response) = try await URLSession.shared.data(from: Server.base.appending(path: "practice/\(id)"))
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { continue }
+            let (quiz, status) = try await fetch("practice/\(id)")
+            guard status == 200 else { continue }
             try quiz.write(to: folder.appending(path: "\(id).json"), options: .atomic)
         }
         for quiz in saved() where !ids.contains(quiz.id) {
