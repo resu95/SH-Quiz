@@ -161,8 +161,10 @@ assert.equal((await practiceLogin({ name: "Fremd", teamPin: "4711" })).status, 4
 assert.equal((await practiceLogin({ name: "Smoke-Dora", teamPin: "0000" })).status, 401);
 const { token } = await (await practiceLogin({ name: " smoke-dora ", teamPin: "4711" })).json();
 const practice = (path) => fetch(`${base}/practice${path}`, { headers: { Authorization: "Bearer " + token } });
-assert((await (await practice("")).json()).some((q) => q.id === quizId && q.count === 2));
-assert.equal((await (await practice("/" + quizId)).json()).questions[0].correct, 1);
+assert((await (await practice("")).json()).some((q) => q.id === quizId && q.count === 2 && q.v > 0));
+const practiced = await (await practice("/" + quizId)).json();
+assert.equal(practiced.questions[0].correct, 1);
+assert(practiced.v > 0, "Stempel der letzten Änderung reist mit dem Quiz");
 assert.equal((await put({ ...quiz, pass: 70 })).status, 200);
 assert.equal((await practice("/" + quizId)).status, 404, "nicht freigegeben: Lösungen bleiben zu");
 assert(!(await (await practice("")).json()).some((q) => q.id === quizId));

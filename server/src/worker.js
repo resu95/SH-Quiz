@@ -162,8 +162,8 @@ export default {
     if (area === "practice" && m === "GET") {
       if (!(await mayPractice(req, env))) return text("Unauthorized", 401);
       if (!kind) return Response.json((await list(env, "quiz:")).filter((q) => q.practice));
-      const quiz = await env.KV.get("quiz:" + kind, "json");
-      return quiz?.practice ? Response.json(quiz) : text("Not found", 404);
+      const { value: quiz, metadata } = await env.KV.getWithMetadata("quiz:" + kind, "json");
+      return quiz?.practice ? Response.json({ ...quiz, v: metadata?.v }) : text("Not found", 404);
     }
     if (area !== "api") return text("Not found", 404);
     if (!(await isAdmin(req, env))) return text("Unauthorized", 401);
@@ -192,7 +192,7 @@ export default {
         if (r.err) return text(r.err, 400);
         quiz = r.ok.state.quiz; // nur Felder, die der Kern kennt
         await env.KV.put("quiz:" + id, JSON.stringify(quiz), {
-          metadata: { title: quiz.title, count: quiz.questions.length, practice: quiz.practice },
+          metadata: { title: quiz.title, count: quiz.questions.length, practice: quiz.practice, v: Date.now() }, // v: die App lädt nur geänderte Quizze neu
         });
         return Response.json({});
       }

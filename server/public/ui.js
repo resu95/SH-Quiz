@@ -44,8 +44,9 @@ export const kindLabel = (q) => (q.type === "estimate" ? "Schätzfrage" : q.opti
 // Zeitbalken mit Sekunden, der von der Restzeit des Servers bis null läuft.
 export function bar(view) {
   const fill = h("div");
+  // Verschieben statt Breite ändern: das läuft auf der Grafikkarte, ohne dass das Handy in jedem Bild neu layoutet.
   const from = (100 * view.left_ms) / (view.question.seconds * 1000);
-  fill.animate([{ width: from + "%" }, { width: "0%" }], { duration: view.left_ms, fill: "forwards" });
+  fill.animate([{ transform: `translateX(${from - 100}%)` }, { transform: "translateX(-100%)" }], { duration: view.left_ms, fill: "forwards" });
   return h("div", { className: "timer" }, h("div", { className: "bar", role: "presentation" }, fill), countdown(view.left_ms));
 }
 

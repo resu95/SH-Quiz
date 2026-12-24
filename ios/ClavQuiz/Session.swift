@@ -184,6 +184,8 @@ struct PracticeQuiz: Identifiable {
     let title: String
     let count: Int
     let file: URL
+    /// Zeitpunkt der letzten Änderung, vom Server; fehlt bei Quizzen, die vor dessen Einführung gespeichert wurden.
+    let version: Double?
 }
 
 /// Zum Üben freigegebene Quizze, auf dem Gerät gespeichert, damit sie ohne Internet laufen.
@@ -240,16 +242,20 @@ enum PracticeStore {
         return files.compactMap { file in
             guard let quiz = load(file) as? [String: Any], let title = quiz["title"] as? String,
                   let questions = quiz["questions"] as? [Any] else { return nil }
-            return PracticeQuiz(id: file.deletingPathExtension().lastPathComponent, title: title, count: questions.count, file: file)
+            return PracticeQuiz(id: file.deletingPathExtension().lastPathComponent, title: title, count: questions.count, file: file, version: quiz["v"] as? Double)
         }
         .sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
     }
 
-    /// Gleicht mit dem Server ab: lädt freigegebene Quizze, entfernt zurückgezogene.
+    /// Gleicht mit dem Server ab: lädt neue und geänderte Quizze gleichzeitig, entfernt zurückgezogene.
     /// shortcut: Bilder werden nicht mitgespeichert und fehlen ohne Internet; bei Bedarf hier mitladen.
     static func refresh() async throws {
-        struct Item: Decodable { let id: String }
-        func fetch(_ path: String) async throws -> (Data, Int) {
+        struct Item: Decodable {
+            let id: String
+            let v: Double?
+        }
+        let token = token
+        @Sendable func fetch(_ path: String) async throws -> (Data, Int) {
             var request = URLRequest(url: Server.base.appending(path: path))
             request.setValue("Bearer \(token ?? "")", forHTTPHeaderField: "Authorization")
             let (data, response) = try await URLSession.shared.data(for: request)
@@ -258,19 +264,26 @@ enum PracticeStore {
         let (list, status) = try await fetch("practice")
         if status == 401 {
             // Kein Zugang mehr: auch die gespeicherten Quizze samt Lösungen verschwinden vom Gerät.
-            token = nil
+            self.token = nil
             for quiz in saved() { try? FileManager.default.removeItem(at: quiz.file) }
             throw Denied()
         }
         guard status == 200 else { throw URLError(.badServerResponse) }
         // Die ID wird zum Dateinamen, also nur echte UUIDs annehmen.
-        let ids = try JSONDecoder().decode([Item].self, from: list).map(\.id).filter { UUID(uuidString: $0) != nil }
-        for id in ids {
-            let (quiz, status) = try await fetch("practice/\(id)")
-            guard status == 200 else { continue }
-            try quiz.write(to: folder.appending(path: "\(id).json"), options: .atomic)
+        let items = try JSONDecoder().decode([Item].self, from: list).filter { UUID(uuidString: $0.id) != nil }
+        let onDevice = saved()
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for item in items where item.v == nil || !onDevice.contains(where: { $0.id == item.id && $0.version == item.v }) {
+                let file = folder.appending(path: "\(item.id).json")
+                group.addTask {
+                    let (quiz, status) = try await fetch("practice/\(item.id)")
+                    if status == 200 { try quiz.write(to: file, options: .atomic) }
+                }
+            }
+            try await group.waitForAll()
         }
-        for quiz in saved() where !ids.contains(quiz.id) {
+        let ids = Set(items.map(\.id))
+        for quiz in onDevice where !ids.contains(quiz.id) {
             try? FileManager.default.removeItem(at: quiz.file)
         }
     }

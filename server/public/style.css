@@ -55,6 +55,7 @@ button, .menu summary {
   --face: var(--brass); --text: var(--ink);
   background: var(--face); color: var(--text); border: 0; border-radius: 0.5rem; padding: 0.7rem 1.2rem; font-weight: 600;
   cursor: pointer; transition: transform 0.08s, filter 0.15s;
+  touch-action: manipulation; /* schnelles Tippen zoomt nicht */
 }
 button:hover, .menu summary:hover { filter: brightness(1.07); }
 /* Rückmeldung sofort beim Drücken */

@@ -8,6 +8,14 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- Startbildschirm in Tinte und fest dunkel: sonst blitzt es beim Öffnen auf einem hell eingestellten iPhone weiss auf. -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>Ink</string>
+	</dict>
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Outfit.ttf</string>
